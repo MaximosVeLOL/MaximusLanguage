@@ -4,10 +4,15 @@
 #include <types.hpp>
 #include <runtime.hpp>
 #include <string_view>
+#include <filesystem>
+#include <fstream>
+
 //#include <map>
 using namespace runtime;
 using namespace lex;
 using namespace parse;
+
+namespace stdfs = std::filesystem;
 
 using std::string_view;
 
@@ -20,10 +25,10 @@ namespace compiler {
 	};
 
 
-	fs::CProgram Compile(lex::keywords_t p_Keywords) {
-		fs::CProgram ret;
+	file::CProgram Compile(lex::keywords_t p_Keywords, bool p_DebugBuild = false) {
+		file::CProgram ret;
 		vector<CBytecode> code;
-		vector<fs::CData> data;
+		vector<file::CData> data;
 		struct CArgument {
 			EVariableType type;
 			CMetadata metadata;
@@ -70,10 +75,12 @@ namespace compiler {
 				case SUB_DEFINE_FUNCTION: {
 					functionData.push_back(CFunction{ .retType = any_cast<EVariableType>(kw.m_Values[0]), .name = any_cast<string>(kw.m_Values[1]), .offset = code.size() });
 					CKeyword& next = tryGetNext();
+					/*
 					if (!next.Fits(KW_EXPRESSION, SUB_EXPRESSION_BEGIN)) {
 						throw CCompError("Failed to find a beginning expression for function!");
 						curSpace = SPACE_FUNCTION;
 					}
+					*/
 					//TODO - Implement arguments
 				} break;
 				} break; //KW_DEFINE
@@ -104,7 +111,7 @@ namespace compiler {
 							if (var.metadata.refType == 2) {
 								string value = any_cast<string>(var.value).c_str();
 								//Include null terminator (that's why were using size())
-								data.push_back(fs::CData{ .data = reinterpret_cast<u8*>(value.data()), .length = value.size() });
+								data.push_back(file::CData{ .data = reinterpret_cast<u8*>(value.data()), .length = value.size() });
 								code.push_back(CBytecode(INST_PUSH, COperand{ .identity = IDENTITY_REGISTER, .value = (u64)(REGISTER_P0 + argIndex) }, COperand{ .identity = IDENTITY_ADDR, .value = (data.size() - 1) }));
 							}
 							break;
@@ -136,19 +143,27 @@ namespace compiler {
 				switch (kw.m_SubType) {
 				case SUB_MODULE_IMPORT: {
 					string packageName = any_cast<string>(kw.m_Values[0]);
-					std::println("[Placeholder] Got a \"import\" keyword for module ({}), ignoring for now as it is unimplemented...", packageName);
+					vector<string> sub;
+					size_t lastI = 0;
+					for (size_t i = 0; i < packageName.length();i++) {
+						if (packageName[i] != '.')
+							continue;
+						sub.push_back(packageName.substr(lastI, i - lastI));
+						lastI = i + 1;
+					}
+					//If we are using a standard module, look for it in the std lib
+					if (sub[0] == "std") {
 
+					}
+					//std::println("[Placeholder] Got a \"import\" keyword for module ({}), ignoring for now as it is unimplemented...", packageName);
+					
 				}	break;
 
 				case SUB_MODULE_EXPORT:
 
 					break;
 
-				case SUB_MODULE_PRIVATE:
-
-					break;
-
-				case SUB_MODULE_PUBLIC:
+				case SUB_MODULE_EXPOSE:
 
 					break;
 
@@ -163,5 +178,6 @@ namespace compiler {
 			}
 			}
 		}
+		return ret;
 	}
 }

@@ -7,6 +7,10 @@
 #include <format>
 #include <print>
 #include <any>
+#include <filesystem>
+#include <fstream>
+
+namespace fs = std::filesystem;
 
 using string = std::string;
 template<typename T>
@@ -68,9 +72,8 @@ namespace lex {
 
 		DEFINE_SUBTYPES_BEGIN(KW_MODULE)
 		SUB_MODULE_IMPORT,
-		SUB_MODULE_EXPORT,
-		SUB_MODULE_PUBLIC,
-		SUB_MODULE_PRIVATE,
+		SUB_MODULE_EXPORT, //Exports a package
+		SUB_MODULE_EXPOSE, //Exposes a function or data
 		
 
 		DEFINE_SUBTYPES_END
@@ -129,6 +132,7 @@ namespace lex {
 			u8 shortLong : 2 = 0; //0 - Cannot be short or long, 1 - Short, 2 - Long, 3 - Undefined behavior
 			u8 __unused : 2 = 0;
 		};
+		static_assert(sizeof(CMetadata) == 1, "CMetadata's size is not a byte long!");
 
 		struct CVariableDefinition {
 			const char* name = nullptr;
@@ -140,6 +144,7 @@ namespace lex {
 
 			static bool InString(string& p_Name, EVariableType* p_OutType = nullptr);
 		};
+		
 
 		extern const CVariableDefinition VARIABLE_DEFINITIONS[VARIABLE_GOODCOUNT];
 
@@ -266,12 +271,14 @@ namespace lex {
 					
 					for (size_t j = 0; j < expression.length();j++) {
 						switch (expression[j]) {
-						case ' ':
+						case ' ': {
 							if (inTerritory)
 								break;
-							keywords.push_back(expression.substr(lastJ, (j - lastJ)));
+							string toAdd = expression.substr(lastJ, (j - lastJ));
+							if (!toAdd.empty())
+								keywords.push_back(toAdd);
 							lastJ = j + 1;
-							break;
+						}	break;
 
 						case '(':
 							territoryIndex = j;
@@ -293,7 +300,9 @@ namespace lex {
 						}
 						//HACK!
 						if (j == expression.length() - 1) {
-							keywords.push_back(expression.substr(lastJ));
+							string toAdd = expression.substr(lastJ);
+							if (!toAdd.empty())
+								keywords.push_back(toAdd);
 						}
 					}
 					//If there are no spaces in the line, then we only have 1 keyword. "return;"
@@ -324,13 +333,20 @@ namespace lex {
 								char cur = str[j];
 								for (CKey_Letter*& l : m_AllLetters) {
 									if (l->Compare(cur)) {
-										l->Parse(keywords, j); //Get the whole line
+										ret = l->Parse(keywords, j); //Get the whole line
+										break;
 									}
 								}
 							}
 						}
 						//Still empty? No keys from letters? Maybe it's user defined, or UNDEFINED!
 						if (ret.empty()) {
+							if (keywords.size() == 1) {
+								throw CCompError("Unknown keyword! ({})", keywords[0]);
+							}
+							else if (keywords.size() <= 0) {
+								throw CCompError("No keywords! (how can this happen?)");
+							}
 							//Check for variable definitions
 							//int max = 0;
 							//^^^
@@ -364,7 +380,7 @@ namespace lex {
 									//So check for them!
 
 									if (name.contains("(")) {
-										std::println("Got a function definition for function ({})!", name);
+										std::println("Got an empty function definition for function ({})!", name);
 
 										isFunc = true;
 									}
@@ -407,82 +423,35 @@ namespace lex {
 						switch (cur) {
 						case ';': {//End of expression
 							string expression = getUpToCurrent();
-							parseExpression(expression);
+							vector<string> keywords = parseExpression(expression);
+							parseKeywords(keywords);
 						}	break;
 
-						case '{':
-							if (inTerritory) {
-								//Check if we are calling a function, defining a function, or simply using the ( for an expression
-								if (keywords.size() == 0) { //function()
-									string funcName = expression.substr(0, territoryIndex);
-									string paramString = expression.substr(territoryIndex + 1, (j - (territoryIndex + 1)));
-									vector<string> arguments;
-									//This is very hacky, but it's original value wont be needed. So oh well!
-									inTerritory = false;
-									char territoryStarter = '\0';
-									size_t lastI = 0;
+						case '{': {
+							string expression = getUpToCurrent();
+							vector<string> keywords = parseExpression(expression);
+							if (keywords.size() < 2)
+								throw CCompError("Expected an expression");
 
-									for (size_t i = 0; i < paramString.length();i++) {
-										char c = paramString[i];
-										switch (c) {
-										case ',':
-											if (inTerritory)
-												break;
-											arguments.push_back(paramString.substr(lastI, i - lastI));
-											lastI = i + 1;
+							//Functions are defined somewhere else, so leave this empty for now
+							string& funcTypeString = keywords[0];
+							EVariableType funcType = VARIABLE_VOID;
 
-											break;
-										case '\'':
-										case '\"':
-											//if(territoryStarter != '\0')
-											//territoryStarter = '\"';
+							string& funcName = keywords[1];
+							string paramsString = funcName.substr(funcName.find('('));
 
-											inTerritory = !inTerritory;
-											break;
-										case '(':
-											inTerritory = true;
-											break;
-
-										case ')':
-											inTerritory = false;
-											break;
-										}
-									}
-									std::println("Going to call a function called {} with the arguments of {}", funcName, "todoreplaceme");
-									vector<any> data = { funcName };
-									vector<CHypoVariable> argVars;
-									size_t argI = 0;
-									for (string& arg : arguments) {
-										CHypoVariable var = CHypoVariable{};
-										if (arg[0] == '\"') {
-											var.type = VARIABLE_CHAR; //const char*
-											var.metadata.refType = 2;
-										}
-										else if (isdigit(arg[0])) {
-											if (arg.contains('.')) {
-												var.type = VARIABLE_FLOAT;
-												//var.metadata.isSigned = 1;
-											}
-											else
-												var.type = VARIABLE_INT;
-										}
-										argVars.push_back(var);
-										argI++;
-									}
-									data.push_back(argVars);
-									//values are [func name, argument vector]
-									m_ParsedData.push_back(CKeyword{ .m_Instruction = KW_USE, .m_SubType = SUB_USE_FUNCTION, .m_Values = data });
-								}
-								else if (keywords.size() == 1) { //type name()
-									//Functions are defined somewhere else, so leave this empty for now
-								}
-								else {
-									//IDK
-								}
+							if (!CVariableDefinition::InString(funcTypeString, &funcType)) {
+								throw CCompError("Failed to find a valid type for function ({})!", funcName);
 							}
-							inTerritory = false;
-							keywords.clear();
-						break;
+
+							//vector<>
+							for (size_t j = 0; j < paramsString.length();j++) {
+								//TODO - implement arguments/parameters
+							}
+							vector<any> data = { funcType, funcName };
+							m_ParsedData.push_back(CKeyword{ .m_Instruction = KW_DEFINE, .m_SubType = SUB_DEFINE_FUNCTION, .m_Values = data});
+
+						}	break;
 
 						case '/':
 							throw CCompError("Implement me!");
@@ -504,7 +473,44 @@ namespace lex {
 					std::println("A compiler error occured. (string offset {}, error {})", i, e.what());
 				}
 			}
+			void Export(fs::path p_Path) {
+				std::ofstream out(p_Path, std::ios::binary);
+				if (!out.is_open()) {
+					return;
+				}
+				for (CKeyword& k : m_ParsedData) {
+					out << k.m_Instruction;
+					out << k.m_SubType;
+					for (any& value : k.m_Values) {
+						if (value.type() == typeid(string)) {
+							out << any_cast<string>(value);
+						}
+						else if (value.type() == typeid(string&)) {
+							out << any_cast<string&>(value);
+						}
+						else if (value.type() == typeid(EVariableType)) {
+							out << any_cast<EVariableType>(value);
+						}
+						else if (value.type() == typeid(EVariableKeywordData)) {
+							out << any_cast<EVariableKeywordData>(value);
+						}
+						else if (value.type() == typeid(u8)) {
+							out << any_cast<u8>(value);
+						}
+						else if (value.type() == typeid(vector<CHypoVariable>)) {
+							vector<CHypoVariable> lol = any_cast<vector<CHypoVariable>>(value);
+							for (CHypoVariable& h : lol) {
+								out << h.type;
+								out << reinterpret_cast<u8*>(&h.metadata);
+								out << h.;
+							}
+						}
+					}
+				}
+			}
+			void Import(fs::path p_Path) {
 
+			}
 		};
 	}
 }

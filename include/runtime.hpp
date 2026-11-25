@@ -38,7 +38,7 @@ namespace runtime {
 		}
 	};
 
-	namespace fs {
+	namespace file {
 
 		struct CData {
 			u8* data = nullptr;
@@ -52,6 +52,9 @@ namespace runtime {
 			CBytecode* code = nullptr;
 			u64 codeLength = 0;
 			u64 entryPoint = 0;
+		};
+		struct CDebug {
+			
 		};
 	}
 
@@ -89,7 +92,7 @@ namespace runtime {
 	class CRuntime {
 	private:
 		u64 m_Registers[REGISTER_AMOUNT] = { 0 };
-		fs::CProgram* m_Program = nullptr;
+		file::CProgram* m_Program = nullptr;
 		u64* m_ProgramIndex = nullptr;
 
 		[[nodiscard]] u64& GetProgramIndex() noexcept {
@@ -104,7 +107,7 @@ namespace runtime {
 			return static_cast<u64&>(m_Registers[p_Index]);
 		}
 
-		void Execute(fs::CProgram p_Program);
+		void Execute(file::CProgram p_Program);
 
 		CRuntime() {
 			m_ProgramIndex = &m_Registers[REGISTER_PROGINDEX];

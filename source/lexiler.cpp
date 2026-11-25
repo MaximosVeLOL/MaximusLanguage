@@ -47,7 +47,8 @@ namespace lex {
 				keywords_t Parse(vector<string>& p_Keywords, size_t p_MyIndex) override {
 					size_t s = p_Keywords.size();
 					_minimumArgs(2, s);
-					string& nextValue = p_Keywords.at(p_MyIndex + 1);
+					string& nextValue = p_Keywords[p_MyIndex + 1);
+
 					if (nextValue == "import" || nextValue == "export") {
 						string& packageName = p_Keywords.at(p_MyIndex + 2);
 						bool importing = (nextValue == "import");
@@ -59,6 +60,79 @@ namespace lex {
 				}
 			};
 			m_AllWords.push_back(new CW_Module());
+			class CL_LeftParenth : public CKey_Letter {
+			public:
+				CL_LeftParenth() {
+					m_Letter = '(';
+				}
+				keywords_t Parse(vector<string>& p_Keywords, size_t p_MyIndex) override {
+					//There can be many ways a parenthesis can be used in.
+					//1. A function call (std::println("Hello world") )
+					//2. A function definition (already taken care of BTW)
+					//3. An expression (  (u8)(0 + 0)  )
+					//This here is so stupid, and I hate it. We are only going to do function calls for now.
+
+					if (p_Keywords.size() == 1) { //1 keyword = function call
+						string& line = p_Keywords[0];
+
+						size_t leftIndex = line.find_first_of('(');
+						string funcName = line.substr(0, leftIndex);
+						string paramString = line.substr(leftIndex + 1, (line.find_last_of(')') - (leftIndex + 1)));
+						vector<CHypoVariable> arguments;
+						bool inTerritory = false;
+						size_t prevI = 0;
+						for (size_t i = 0; i < paramString.length();i++) {
+							char& cur = paramString[i];
+							switch (cur) {
+
+							case ',': {
+								CHypoVariable toAdd;
+								string curArg = paramString.substr(prevI, (i - prevI));
+								if (isdigit(curArg[0])) {
+
+									if (curArg.contains('.')) {
+										if (curArg.contains('f')) {
+											toAdd.type = VARIABLE_FLOAT;
+											toAdd.value = std::stof(curArg);
+										}
+										else {
+											toAdd.type = VARIABLE_DOUBLE;
+											toAdd.value = std::stod(curArg);
+										}
+									}
+									else {
+										toAdd.type = VARIABLE_INT;
+										toAdd.value = std::stoi(curArg);
+									}
+								}
+								else if (curArg[0] == '\"') {
+									toAdd.type = VARIABLE_CHAR;
+									toAdd.metadata.refType = 2;
+									toAdd.value = curArg.substr(1, curArg.length() - 2); //go from "string" -> string
+								}
+								arguments.push_back(toAdd);
+								prevI = i + 1;
+							}	break;
+
+							case '(':
+								inTerritory = true;
+								break;
+
+							case ')':
+								inTerritory = false;
+								break;
+
+							case '\"':
+								inTerritory = !inTerritory;
+								break;
+							}
+						}
+						std::println("Going to call a function called ({}) with {} arguments", funcName, arguments.size());
+						return { CKeyword{.m_Instruction = KW_USE, .m_SubType = SUB_USE_FUNCTION, .m_Values = {funcName, arguments} } };
+					}
+				}
+			};
+			m_AllLetters.push_back(new CL_LeftParenth());
 			class CW_Return : public CKey_Word {
 			public:
 				CW_Return() {

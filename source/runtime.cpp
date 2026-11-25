@@ -79,7 +79,7 @@ namespace runtime {
 
 
 	
-	void CRuntime::Execute(fs::CProgram p_Program) {
+	void CRuntime::Execute(file::CProgram p_Program) {
 		m_Program = &p_Program;
 		*m_ProgramIndex = m_Program->entryPoint;
 		while (*m_ProgramIndex < m_Program->codeLength) {
