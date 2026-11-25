@@ -1,0 +1,14 @@
+module export std.io;
+
+module private {
+	extern(STDLIB) {
+		void __println(const char* p_Message);
+	};
+};
+
+
+namespace std {
+	void println(const char* p_Message) {
+		STDLIB.__println(p_Message);
+	}
+}
