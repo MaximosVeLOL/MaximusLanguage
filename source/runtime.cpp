@@ -23,6 +23,14 @@ namespace runtime {
 
 		using inst_t = std::function<void(CRuntime&, COperand*)>;
 #define CREATE_INSTRUCTION [](CRuntime& p_Runtime, COperand* p_Operands) -> void
+#define CREATE_MATH_INSTRUCTION(operation) \
+CREATE_INSTRUCTION { \
+		assert(p_Operands[0].identity == IDENTITY_REGISTER, "Expected a register output!"); \
+		COperand& addVal = p_Operands[2]; \
+		p_Runtime.GetRegister(asRegIndex(p_Operands[0].value)) = p_Runtime.GetRegister(asRegIndex(p_Operands[1].value)) + (addVal.identity == IDENTITY_RAW ? addVal.value : p_Runtime.GetRegister(asRegIndex(addVal.value))); \
+		}
+//END OF CREATE_MATH_INSTRUCTION
+
 		inst_t INSTRUCTIONS[INST_COUNT] = {
 			//NOP
 			CREATE_INSTRUCTION {
@@ -56,24 +64,33 @@ namespace runtime {
 			CREATE_INSTRUCTION {
 
 			},
-			//JAL
+			//JMP
 			CREATE_INSTRUCTION {
 				COperand & offset = p_Operands[0];
-				assert(offset.identity == IDENTITY_ADDR, "INST_JAL: Offset is not an address!");
-				p_Runtime.GetRegister(REGISTER_PROGINDEX) = offset.value;
+				//assert(offset.identity == IDENTITY_ADDR, "INST_JMP: Offset is not an address!");
+				p_Runtime.GetRegister(REGISTER_PROGINDEX) = (offset.identity == IDENTITY_ADDR ? offset.value : p_Runtime.GetRegister(asRegIndex(offset.value)) );
 			},
-			/*
-			//JR
-			CREATE_INSTRUCTION {
-				COperand & offset = p_Operands[0];
-				assert(offset.identity == IDENTITY_REGISTER, "INST_JAL: Offset is not an address!");
-				p_Runtime.GetRegister(REGISTER_PROGINDEX) = offset.value;
-			},
-			*/
 			//ADD
+			CREATE_MATH_INSTRUCTION(+),
+			//SUB
+			CREATE_MATH_INSTRUCTION(-),
+			//MUL
+			CREATE_MATH_INSTRUCTION(*),
+			//DIV
+			CREATE_MATH_INSTRUCTION(/),
+			//POW
 			CREATE_INSTRUCTION {
 
-			}
+			},
+			//SQRT
+			CREATE_INSTRUCTION {
+
+			},
+			//CMP
+			CREATE_INSTRUCTION {
+
+			},
+			
 		};
 	}
 

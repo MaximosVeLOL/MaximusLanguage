@@ -9,7 +9,14 @@ namespace runtime {
 		INST_POP, //(register index)
 		INST_JAL, //(address)
 		//INST_JR, //(register index)
-		INST_ADD,
+		INST_ADD, //(register output, value or register index, value or register index)
+		INST_SUB, //ditto
+		INST_MUL, //ditto
+		INST_DIV, //ditto
+		INST_POW, //ditto
+		INST_SQRT, //ditto
+		INST_CMP, //(output register index, register index or value, register index or value)
+
 		INST_COUNT,
 	};
 	enum EIdentity : u8 {

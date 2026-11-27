@@ -75,15 +75,14 @@ namespace compiler {
 				case SUB_DEFINE_FUNCTION: {
 					functionData.push_back(CFunction{ .retType = any_cast<EVariableType>(kw.m_Values[0]), .name = any_cast<string>(kw.m_Values[1]), .offset = code.size() });
 					CKeyword& next = tryGetNext();
-					/*
 					if (!next.Fits(KW_EXPRESSION, SUB_EXPRESSION_BEGIN)) {
 						throw CCompError("Failed to find a beginning expression for function!");
 						curSpace = SPACE_FUNCTION;
 					}
-					*/
 					//TODO - Implement arguments
 				} break;
-				} break; //KW_DEFINE
+			} 
+			break; //KW_DEFINE
 
 			case KW_USE: {
 				//We atleast need this data: ()
@@ -127,7 +126,29 @@ namespace compiler {
 			} break; //KW_USE
 
 			case KW_OPERATION:
+				switch (kw.m_SubType) {
+				case SUB_OP_ADD: {
 
+				} break;
+				case SUB_OP_SUB: {
+
+				} break;
+				case SUB_OP_MUL: {
+
+				} break;
+				case SUB_OP_DIV: {
+
+				} break;
+				case SUB_OP_POW: {
+
+				} break;
+				case SUB_OP_SQRT: {
+
+				} break;
+				case SUB_OP_CMP: {
+
+				} break;
+				}
 				break;
 
 			case KW_EXPRESSION: {
@@ -156,7 +177,7 @@ namespace compiler {
 
 					}
 					//std::println("[Placeholder] Got a \"import\" keyword for module ({}), ignoring for now as it is unimplemented...", packageName);
-					
+
 				}	break;
 
 				case SUB_MODULE_EXPORT:
@@ -175,7 +196,15 @@ namespace compiler {
 				code.push_back(CBytecode(INST_JAL, COperand{ .identity = IDENTITY_REGISTER, .value = REGISTER_FUNCADDR }));
 				break;
 
-			}
+			}	break;
+
+			case KW_COMPARE:
+
+
+				break;
+
+
+
 			}
 		}
 		return ret;

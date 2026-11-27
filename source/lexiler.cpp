@@ -47,7 +47,7 @@ namespace lex {
 				keywords_t Parse(vector<string>& p_Keywords, size_t p_MyIndex) override {
 					size_t s = p_Keywords.size();
 					_minimumArgs(2, s);
-					string& nextValue = p_Keywords[p_MyIndex + 1);
+					string& nextValue = p_Keywords[p_MyIndex + 1];
 
 					if (nextValue == "import" || nextValue == "export") {
 						string& packageName = p_Keywords.at(p_MyIndex + 2);
@@ -86,30 +86,10 @@ namespace lex {
 							switch (cur) {
 
 							case ',': {
-								CHypoVariable toAdd;
 								string curArg = paramString.substr(prevI, (i - prevI));
-								if (isdigit(curArg[0])) {
 
-									if (curArg.contains('.')) {
-										if (curArg.contains('f')) {
-											toAdd.type = VARIABLE_FLOAT;
-											toAdd.value = std::stof(curArg);
-										}
-										else {
-											toAdd.type = VARIABLE_DOUBLE;
-											toAdd.value = std::stod(curArg);
-										}
-									}
-									else {
-										toAdd.type = VARIABLE_INT;
-										toAdd.value = std::stoi(curArg);
-									}
-								}
-								else if (curArg[0] == '\"') {
-									toAdd.type = VARIABLE_CHAR;
-									toAdd.metadata.refType = 2;
-									toAdd.value = curArg.substr(1, curArg.length() - 2); //go from "string" -> string
-								}
+								CHypoVariable toAdd("parameter", curArg);
+								
 								arguments.push_back(toAdd);
 								prevI = i + 1;
 							}	break;
@@ -180,7 +160,29 @@ namespace lex {
 				
 			};
 			m_AllLetters.push_back(new CL_EndExpr());
+			class CW_OperatorPlusEqual : public CKey_Word {
+			public:
+				CW_OperatorPlusEqual() {
+					m_Word = "+=";
+				}
+				keywords_t Parse(vector<string>& p_Keywords, size_t p_MyIndex) override {
+					//There should atleast be 3 key words total:
+					//variable += value;
+					//AssertCondition(p_Keywords.size() == 3, "Keywords size is not equal to 3! (got {})", p_Keywords.size());
+					if (p_Keywords.size() != 3)
+						throw CCompError("Expected 3 operands when using \'+=\' operator");
+					string& var = p_Keywords[0];
+					string& plusEqual = p_Keywords[1];
+					string& addition = p_Keywords[2];
 
+
+					return {
+						CKeyword{.m_Instruction = KW_USE, .m_SubType = SUB_USE_VARIABLE, .m_Values = {var} },
+						CKeyword{.m_Instruction = KW_OPERATION, .m_SubType = SUB_OP_ADD, .m_Values = {addition}}
+					};
+				}
+			};
+			m_AllWords.push_back(new CW_OperatorPlusEqual());
 		}
 	}
 }

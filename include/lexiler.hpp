@@ -9,6 +9,7 @@
 #include <any>
 #include <filesystem>
 #include <fstream>
+#include <string_view>
 
 namespace fs = std::filesystem;
 
@@ -17,6 +18,7 @@ template<typename T>
 using vector = std::vector<T>;
 using any = std::any;
 using std::any_cast;
+using std::string_view;
 
 
 namespace lex {
@@ -32,7 +34,12 @@ namespace lex {
 		KW_EXPRESSION = 3,
 		//Everything module related, like import export and public and private
 		KW_MODULE,
+		//Return (in functions)
 		KW_RETURN,
+		//Compare values (1 == 1), (2 == 2), (2 < 3), ect.
+		KW_COMPARE,
+		//Raw values (0, "string", [], {}, ect.)
+		KW_RAWEXPRESSION,
 
 	};
 #define DEFINE_SUBTYPES_BEGIN(enumIndex) enum E_##enumIndex##_SubTypes : u8 {
@@ -61,7 +68,9 @@ namespace lex {
 		SUB_OP_SUB,
 		SUB_OP_MUL,
 		SUB_OP_DIV,
-		SUB_OP_POW
+		SUB_OP_POW,
+		SUB_OP_SQRT,
+		SUB_OP_CMP,
 
 		DEFINE_SUBTYPES_END
 
@@ -78,18 +87,40 @@ namespace lex {
 
 		DEFINE_SUBTYPES_END
 
+		//DEFINE_SUBTYPES_BEGIN(KW_RETURN)
+		//DEFINE_SUBTYPES_END
+
+		DEFINE_SUBTYPES_BEGIN(KW_COMPARE)
+		SUB_CMP_EQUALS,
+		SUB_CMP_NOTEQUALS,
+		SUB_CMP_LESSTHAN,
+		SUB_CMP_LESSTHAN_OR_EQUALTO,
+		SUB_CMP_MORETHAN,
+		SUB_CMP_MORETHAN_OR_EQUALTO,
+		SUB_CMP_IDK
+		DEFINE_SUBTYPES_END
+
 #pragma endregion
 
 
 	struct CKeyword;
 	using keywords_t = vector<CKeyword>;
 
+	struct CIdentifier {
+		u8 identity;
+		string value;
+	};
+
 	struct CKeyword {
 		EKeyword m_Instruction = KW_DEFINE;
 		u8 m_SubType = 0;
 		//keywords_t m_Children = keywords_t();
+		/*
+		union {
+			u8 data[256 - 2];
+		} m_Values;
+		*/
 		vector<any> m_Values;
-	
 		bool Fits(EKeyword p_Inst, u8 p_ST) {
 			return (m_Instruction == p_Inst && m_SubType == p_ST);
 		}
@@ -150,12 +181,61 @@ namespace lex {
 
 #pragma endregion
 
+		enum EScopeOrigin : u8 {
+			SCOPE_GLOBAL = 0,
+			SCOPE_NAMESPACE,
+			SCOPE_FUNCTION,
+			SCOPE_CLASS,
+			SCOPE_EXPRESSION
+		};
+
+		class CScope {
+			EScopeOrigin origin = SCOPE_GLOBAL;
+			EScopeOrigin basedOrigin = SCOPE_GLOBAL;
+		};
+
 		struct CHypoVariable {
 			string name = "none";
 			EVariableType type = VARIABLE_VOID;
 			CMetadata metadata = CMetadata();
 			any value = 0;
+			CScope scope = CScope();
+
+			CHypoVariable(string_view p_Name, EVariableType p_Type, CMetadata p_Metadata = CMetadata(), any p_Value = nullptr) {
+				name = p_Name;
+				type = p_Type;
+				metadata = p_Metadata;
+				value = p_Value;
+			}
+			CHypoVariable(string_view p_Name, string& p_Value) {
+				name = p_Name;
+
+				if (isdigit(p_Value[0])) {
+
+					if (p_Value.contains('.')) {
+						if (p_Value.contains('f')) {
+							type = VARIABLE_FLOAT;
+							value = std::stof(p_Value);
+						}
+						else {
+							type = VARIABLE_DOUBLE;
+							value = std::stod(p_Value);
+						}
+					}
+					else {
+						type = VARIABLE_INT;
+						value = std::stoi(p_Value);
+					}
+				}
+				else if (p_Value[0] == '\"') {
+					type = VARIABLE_CHAR;
+					metadata.refType = 2;
+					value = p_Value.substr(1, p_Value.length() - 2); //go from "string" -> string
+				}
+			}
 		};
+
+
 
 		class CCompError : public std::runtime_error {
 		public:
@@ -169,6 +249,13 @@ namespace lex {
 
 		class CKey_Base {
 		protected:
+			template<typename ...Args>
+			void AssertCondition(bool p_Condition, std::format_string<Args...> p_Format, Args&&... p_Arguments) {
+				if (p_Condition)
+					return;
+				throw CCompError(p_Format, p_Arguments...);
+			}
+
 			void _expectArgs(size_t count, size_t got) {
 				if (count != got) {
 					throw CCompError("Expected ({}) values, got ({}) instead.", count, got);
@@ -353,10 +440,10 @@ namespace lex {
 							//If we got keys parsed, false is BAD!
 							EVariableType outType = VARIABLE_VOID;
 
-							//bool isSigned = true;
+							bool isSigned = true;
 							u8 varTypeIndex = 0;
 							if (keywords[0] == "unsigned" || keywords[0] == "signed") {
-								//isSigned = (keywords[0] == "signed");
+								isSigned = (keywords[0] == "signed");
 								varTypeIndex = 1;
 
 							}
@@ -388,14 +475,15 @@ namespace lex {
 										throw CCompError("Variable with no value is set!");
 									//std::println("[Warning] Variable with no value is set! Defaulting to 0...");
 								}
-								vector<any> data = { outType, name };
 
 								if (!isFunc) {
 									std::println("Got a variable definition! ({} {} = {};)", keywords[varTypeIndex], keywords[varTypeIndex + 1], keywords[varTypeIndex + 2]);
-									data.push_back(keywords[varTypeIndex + 2]);
 								}
+								//I just fucked this up! I didn't look at the result keyword! I assumed it would be a variable from the code 2 lines ago. SMH.
+								CHypoVariable theVar(name, keywords[varTypeIndex + 2]);
 
-								m_ParsedData.push_back(CKeyword{ .m_Instruction = KW_DEFINE, .m_SubType = (isFunc ? SUB_DEFINE_FUNCTION : SUB_DEFINE_VARIABLE), .m_Values = data });
+								
+								m_ParsedData.push_back(CKeyword{ .m_Instruction = KW_DEFINE, .m_SubType = (isFunc ? SUB_DEFINE_FUNCTION : SUB_DEFINE_VARIABLE), .m_Values = {theVar} });
 								return;
 								//break;
 							}
@@ -430,26 +518,94 @@ namespace lex {
 						case '{': {
 							string expression = getUpToCurrent();
 							vector<string> keywords = parseExpression(expression);
-							if (keywords.size() < 2)
+							switch (keywords.size()) {
+							case 1: {//If statements, or any '{' expression with a keyword before the '{'
+								size_t leftParenthIndex = keywords[0].find_first_of('(');
+								if (leftParenthIndex != std::string::npos) { //We have a function call like statement? (if(), switch())
+									const char* names[] = {
+										"if",
+										"switch",
+									};
+									constexpr u8 namesSize = 2;
+									u8 i = 0;
+									string leftOperand = keywords[0].substr(0, leftParenthIndex);
+									string params = keywords[0].substr(leftParenthIndex + 1, keywords[0].length() - leftParenthIndex + 1);
+									vector<string> callKeywords = parseExpression(params);
+									for (;i < namesSize;i++) {
+										if (leftOperand == names[i]) {
+											break;
+										}
+									}
+									switch (i) {
+									case 0: //If statement
+										//m_ParsedData.push_back(CKeyword{ .m_Instruction = KW_USE, .m_SubType = SUB_USE_VARIABLE, .m_Values});
+										m_ParsedData.push_back(CKeyword{ .m_Instruction = KW_OPERATION, .m_SubType = SUB_OP_CMP});
+										//We are using a variable on the left side
+										if (isalpha(callKeywords[0][0])) {
+											m_ParsedData.push_back(CKeyword{ .m_Instruction = KW_USE, .m_SubType = SUB_USE_VARIABLE, .m_Values = {callKeywords[0]} });
+										}
+										else {
+											m_ParsedData.push_back(CKeyword{ .m_Instruction = KW_RAWEXPRESSION, .m_SubType = VARIABLEKW_INTLITERAL, .m_Values = {callKeywords[0]} });
+										}
+										const char* comparisonStrings[]{
+											"==",
+											"!=",
+											"<",
+											"<=",
+											">",
+											">=",
+
+										};
+										constexpr u8 comparisonCount = 6;
+										for (u8 j = 0; j < comparisonCount;j++) {
+											if (callKeywords[1] == comparisonStrings[j]) {
+												m_ParsedData.push_back(CKeyword{ .m_Instruction = KW_COMPARE, .m_SubType = j });
+												break;
+											}
+										}
+										if (isalpha(callKeywords[2][0])) {
+											m_ParsedData.push_back(CKeyword{ .m_Instruction = KW_USE, .m_SubType = SUB_USE_VARIABLE, .m_Values = {callKeywords[2]} });
+										}
+										else {
+											m_ParsedData.push_back(CKeyword{ .m_Instruction = KW_RAWEXPRESSION, .m_SubType = VARIABLEKW_INTLITERAL, .m_Values = {callKeywords[2]} });
+										}
+										break;
+										
+									}
+									
+									break;
+								}
+
+							}	break;
+
+							case 2: {//Function definition size (*int* *main()* {)
+								//Functions are defined somewhere else, so leave this empty for now
+								string& funcTypeString = keywords[0];
+								EVariableType funcType = VARIABLE_VOID;
+
+								string& funcName = keywords[1];
+								string paramsString = funcName.substr(funcName.find('('));
+
+								if (!CVariableDefinition::InString(funcTypeString, &funcType)) {
+									throw CCompError("Failed to find a valid type for function ({})!", funcName);
+								}
+
+								//vector<>
+								for (size_t j = 0; j < paramsString.length();j++) {
+									//TODO - implement arguments/parameters
+								}
+								vector<any> data = { funcType, funcName };
+								m_ParsedData.push_back(CKeyword{ .m_Instruction = KW_DEFINE, .m_SubType = SUB_DEFINE_FUNCTION, .m_Values = data });
+							}	break;
+
+							default:
 								throw CCompError("Expected an expression");
 
-							//Functions are defined somewhere else, so leave this empty for now
-							string& funcTypeString = keywords[0];
-							EVariableType funcType = VARIABLE_VOID;
-
-							string& funcName = keywords[1];
-							string paramsString = funcName.substr(funcName.find('('));
-
-							if (!CVariableDefinition::InString(funcTypeString, &funcType)) {
-								throw CCompError("Failed to find a valid type for function ({})!", funcName);
+								break;
 							}
 
-							//vector<>
-							for (size_t j = 0; j < paramsString.length();j++) {
-								//TODO - implement arguments/parameters
-							}
-							vector<any> data = { funcType, funcName };
-							m_ParsedData.push_back(CKeyword{ .m_Instruction = KW_DEFINE, .m_SubType = SUB_DEFINE_FUNCTION, .m_Values = data});
+							m_ParsedData.push_back(CKeyword{ .m_Instruction = KW_EXPRESSION, .m_SubType = SUB_EXPRESSION_BEGIN });
+
 
 						}	break;
 
@@ -501,8 +657,8 @@ namespace lex {
 							vector<CHypoVariable> lol = any_cast<vector<CHypoVariable>>(value);
 							for (CHypoVariable& h : lol) {
 								out << h.type;
-								out << reinterpret_cast<u8*>(&h.metadata);
-								out << h.;
+								//out << reinterpret_cast<u8*>(&h.metadata);
+								
 							}
 						}
 					}

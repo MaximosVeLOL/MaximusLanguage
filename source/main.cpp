@@ -9,10 +9,28 @@ const char* testProg =
 "	return 0;\n"
 "}";
 
-int main() {
+string readTextFile(fs::path p_Path) {
+	std::ifstream input(p_Path);
+	if (!input)
+		return "INVALID";
+	string ret;
+	
+	string line;
+	
+	while (std::getline(input, line)) {
+		ret += line + "\n";
+	}
+	return ret;
+}
+
+int main(int argc, char** argv) {
+	string file = readTextFile("C:/source/UnisonProg/implementation/unison/test.unison");
+	if (file == "INVALID")
+		return 1;
+
 	lex::parse::CLexiler lex;
 	try {
-		lex.ParseString(testProg);
+		lex.ParseString(file);
 		runtime::file::CProgram program = compiler::Compile(lex.m_ParsedData);
 		CRuntime runtime = CRuntime();
 		runtime.Execute(program);
