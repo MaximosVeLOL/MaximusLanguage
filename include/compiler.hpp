@@ -59,9 +59,24 @@ namespace compiler {
 				throw std::out_of_range("Out of range gang");
 			return p_Keywords[i + 1];
 			};
+		struct {
+			vector<CHypoVariable> variables;
+
+			void clear() {
+				variables.clear();
+			}
+		} hypoSituation;
+
+
+
+
+
+
+
+
 		for (; i < p_Keywords.size();i++) {
 			CKeyword& kw = p_Keywords[i];
-			switch (kw.m_Instruction) {
+			switch (kw.m_Type) {
 			case KW_DEFINE:
 				//We should expect atleast this data: (type name)
 				//For variables we need (value)
@@ -101,10 +116,6 @@ namespace compiler {
 
 							break;
 
-						case VARIABLE_BYTE:
-
-							break;
-
 						case VARIABLE_CHAR:
 							//If we are const char*
 							if (var.metadata.refType == 2) {
@@ -126,6 +137,15 @@ namespace compiler {
 			} break; //KW_USE
 
 			case KW_OPERATION:
+				//All operations should go like this (output input input)
+				//So in this situation:
+
+				//byte max = 0;
+				//max += 2;
+
+				//It would be like this: (hypovariable, )
+
+
 				switch (kw.m_SubType) {
 				case SUB_OP_ADD: {
 
@@ -153,7 +173,6 @@ namespace compiler {
 
 			case KW_EXPRESSION: {
 				if (kw.m_SubType == SUB_EXPRESSION_BEGIN) {
-
 					break;
 				}
 

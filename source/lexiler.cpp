@@ -3,23 +3,20 @@
 
 namespace lex {
 	namespace parse {
-		const CVariableDefinition VARIABLE_DEFINITIONS[VARIABLE_GOODCOUNT] = {
-			{.name = "void", .type = VARIABLE_VOID},
-			{.name = "byte", .type = VARIABLE_BYTE },
-			{.name = "char", .type = VARIABLE_BYTE},
-			//{ .name = "short", .m_Metadata = {.isSigned = true} }
-			{.name = "int", .type = VARIABLE_INT },
-			//{ .name = "long", .m_Metadata = {.isSigned = true} }
-			{.name = "float", .type = VARIABLE_FLOAT},
-			{.name = "double", .type = VARIABLE_DOUBLE }
+		const char* VARIABLE_DEFINITIONS[VARIABLE_BASICCOUNT] = {
+			"void",
+			"char",
+			"int",
+			"float",
+			"double",
 		};
 
-		bool CVariableDefinition::InString(string& p_Name, EVariableType* p_OutType) {
-			for (u8 i = 0; i < VARIABLE_GOODCOUNT;i++) {
-				const CVariableDefinition& v = VARIABLE_DEFINITIONS[i];
-				if (p_Name == v.name) {
+		bool NameMatchesBasicType(string& p_Name, EVariableType* p_OutType) {
+			for (u8 i = 0; i < VARIABLE_BASICCOUNT;i++) {
+				const char*& v = VARIABLE_DEFINITIONS[i];
+				if (p_Name == v) {
 					if(p_OutType)
-						*p_OutType = v.type;
+						*p_OutType = static_cast<EVariableType>(i);
 					return true;
 				}
 			}
@@ -53,7 +50,7 @@ namespace lex {
 						string& packageName = p_Keywords.at(p_MyIndex + 2);
 						bool importing = (nextValue == "import");
 						std::println("{} a module called {}!", (importing ? "Importing" : "Exporting"), packageName);
-						return { CKeyword{.m_Instruction = KW_MODULE, .m_SubType = SUB_MODULE_IMPORT, .m_Values = {packageName}} };
+						return { CKeyword{.m_Type = KW_MODULE, .m_SubType = SUB_MODULE_IMPORT, .m_Values = {packageName}} };
 
 					}
 					return keywords_t();
@@ -108,7 +105,7 @@ namespace lex {
 							}
 						}
 						std::println("Going to call a function called ({}) with {} arguments", funcName, arguments.size());
-						return { CKeyword{.m_Instruction = KW_USE, .m_SubType = SUB_USE_FUNCTION, .m_Values = {funcName, arguments} } };
+						return { CKeyword{.m_Type = KW_USE, .m_SubType = SUB_USE_FUNCTION, .m_Values = {funcName, arguments} } };
 					}
 				}
 			};
@@ -123,18 +120,18 @@ namespace lex {
 					vector<any> values;
 					if (p_Keywords.size() == 2) {
 						if (p_Keywords[1][0] == '\"') {
-							values.push_back(VARIABLEKW_STRINGLITERAL);
+							values.push_back(IDENTITY_STRINGLITERAL);
 						}
 						else if (p_Keywords[1].contains(".")) {
-							values.push_back(VARIABLEKW_FLOATLITERAL);
+							values.push_back(IDENTITY_FLOATLITERAL);
 						}
 						else {
-							values.push_back(VARIABLEKW_INTLITERAL);
+							values.push_back(IDENTITY_INTLITERAL);
 						}
 						std::println("Returning {}!", p_Keywords[1]);
 					}
 
-					return { CKeyword{.m_Instruction = KW_RETURN, .m_Values = values} };
+					return { CKeyword{.m_Type = KW_RETURN, .m_Values = values} };
 				}
 			};
 			m_AllWords.push_back(new CW_Return());
@@ -144,7 +141,7 @@ namespace lex {
 					m_Letter = '{';
 				}
 				keywords_t Parse(vector<string>& p_Keywords, size_t p_MyIndex) override {
-					return { CKeyword{.m_Instruction = KW_EXPRESSION, .m_SubType = SUB_EXPRESSION_BEGIN} };
+					return { CKeyword{.m_Type = KW_EXPRESSION, .m_SubType = SUB_EXPRESSION_BEGIN} };
 				}
 				
 			};
@@ -155,7 +152,7 @@ namespace lex {
 					m_Letter = '}';
 				}
 				keywords_t Parse(vector<string>& p_Keywords, size_t p_MyIndex) override {
-					return { CKeyword{.m_Instruction = KW_EXPRESSION, .m_SubType = SUB_EXPRESSION_END} };
+					return { CKeyword{.m_Type = KW_EXPRESSION, .m_SubType = SUB_EXPRESSION_END} };
 				}
 				
 			};
@@ -177,12 +174,56 @@ namespace lex {
 
 
 					return {
-						CKeyword{.m_Instruction = KW_USE, .m_SubType = SUB_USE_VARIABLE, .m_Values = {var} },
-						CKeyword{.m_Instruction = KW_OPERATION, .m_SubType = SUB_OP_ADD, .m_Values = {addition}}
+						CKeyword{.m_Type = KW_USE, .m_SubType = SUB_USE_VARIABLE, .m_Values = {var} },
+						CKeyword{.m_Type = KW_OPERATION, .m_SubType = SUB_OP_ADD, .m_Values = {addition}}
 					};
 				}
 			};
 			m_AllWords.push_back(new CW_OperatorPlusEqual());
+			class CW_Define : public CKey_Word {
+			public:
+				CW_Define() {
+					m_Word = "#define";
+				}
+				keywords_t Parse(vector<string>& p_Keywords, size_t p_MyIndex) override {
+					//We expect this(#define type name = value;)
+
+					if (p_Keywords.size() < 4) {
+						throw CCompError("Expected 4 operands");
+					}
+					const char* TYPES[] = {
+						"type",
+						"expr",
+						"value"
+					};
+					string& type = p_Keywords[1];
+					string& name = p_Keywords[2];
+					string value;
+					for (size_t hack = 4; hack < p_Keywords.size();hack++) {
+						value += p_Keywords[hack];
+						if (hack < p_Keywords.size() - 1)
+							value += " ";
+					}
+
+					u8 i = 0;
+					for (; i < 3;i++) {
+						if (type == TYPES[i]) {
+							break;
+						}
+					}
+					m_Parent->m_UserDefs.push_back(CUserDefinition{.type = static_cast<EDefinitionType>(i), .name = name, .identity = CIdentity::varvalue_from_string(value) });
+					return { CKeyword{.m_Type = KW_NOTHING} };
+				}
+			};
+			m_AllWords.push_back(new CW_Define());
+
+
+			for (CKey_Word*& w : m_AllWords) {
+				w->m_Parent = this;
+			}
+			for (CKey_Letter*& w : m_AllLetters) {
+				w->m_Parent = this;
+			}
 		}
 	}
 }

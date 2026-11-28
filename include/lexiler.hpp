@@ -24,14 +24,15 @@ using std::string_view;
 namespace lex {
 
 	enum EKeyword : u8 {
+		KW_NOTHING,
 		//Define variables, structures, functions, ect
-		KW_DEFINE = 0,
+		KW_DEFINE,
 		//Use the defines (use the variable's value, call a function, ect
-		KW_USE = 1,
+		KW_USE,
 		//use an operator, AKA math functions, ==, =, 
-		KW_OPERATION = 2,
+		KW_OPERATION,
 		//Math expressions, (1 + 2)
-		KW_EXPRESSION = 3,
+		KW_EXPRESSION,
 		//Everything module related, like import export and public and private
 		KW_MODULE,
 		//Return (in functions)
@@ -102,17 +103,49 @@ namespace lex {
 
 #pragma endregion
 
+	enum EVariableIdentity : u8 {
+		//Raw numbers (0, 1, 2, ect.)
+		IDENTITY_INTLITERAL = 0,
+		//Real values (3.141592653589f, 67.6767f, ect.)
+		IDENTITY_FLOATLITERAL,
+		//Raw strings ("raw string", "tung tung")
+		IDENTITY_STRINGLITERAL,
+		//Uses another variable, a member of a variable, or a function call (with the subtypes being the subtypes of the use instruction)
+		IDENTITY_USE,
+		//Uses a math expression maybe
+		IDENTITY_EXPRESSION,
+	};
 
 	struct CKeyword;
 	using keywords_t = vector<CKeyword>;
 
-	struct CIdentifier {
+	struct CIdentity {
 		u8 identity;
 		string value;
+
+		static CIdentity varvalue_from_string(string value) {
+			CIdentity ret;
+			if (value[0] == '\'') {
+				ret.identity = IDENTITY_INTLITERAL;
+			}
+			else {
+				if (!isdigit(value[0])) {
+					if (value == "true" || value == "false")
+						ret.identity = IDENTITY_INTLITERAL;
+				}
+				else if (value.contains('.')) {
+					ret.identity == IDENTITY_FLOATLITERAL;
+				}
+				else
+					ret.identity = IDENTITY_INTLITERAL;
+			}
+			ret.value = value;
+			return ret;
+		}
 	};
 
 	struct CKeyword {
-		EKeyword m_Instruction = KW_DEFINE;
+		EKeyword m_Type = KW_DEFINE;
 		u8 m_SubType = 0;
 		//keywords_t m_Children = keywords_t();
 		/*
@@ -122,41 +155,45 @@ namespace lex {
 		*/
 		vector<any> m_Values;
 		bool Fits(EKeyword p_Inst, u8 p_ST) {
-			return (m_Instruction == p_Inst && m_SubType == p_ST);
+			return (m_Type == p_Inst && m_SubType == p_ST);
 		}
 	};
 
+	
+
 	namespace parse {
-		enum EVariableKeywordData : u8 {
-			//Raw numbers (0, 1, 2, ect.)
-			VARIABLEKW_INTLITERAL = 0,
-			//Real values (3.141592653589f, 67.6767f, ect.)
-			VARIABLEKW_FLOATLITERAL,
-			//Raw strings ("raw string", "tung tung")
-			VARIABLEKW_STRINGLITERAL,
-			//Uses another variable, a member of a variable, or a function call (with the subtypes being the subtypes of the use instruction)
-			VARIABLEKW_USE, 
-			//Uses a math expression maybe
-			VARIABLEKW_EXPRESSION,
+		//User defined data (#define ...)
+		enum EDefinitionType : u8 {
+			DEFINITION_TYPE = 0,
+			DEFINITION_EXPR,
+			DEFINITION_VALUE,
 		};
+		struct CUserDefinition {
+			EDefinitionType type;
+			string name;
+			CIdentity identity;
+		};
+		
+
 
 #pragma region Variable Definitions
 		
 		enum EVariableType : u8 {
 			VARIABLE_VOID,
-			VARIABLE_BYTE, //1 byte
+			//VARIABLE_BYTE, //1 byte
 			VARIABLE_CHAR,
 			//VARIABLE_SHORT, //2 bytes
 			VARIABLE_INT, //4 bytes
 			//VARIABLE_LONG, //8 bytes
 			VARIABLE_FLOAT,
 			VARIABLE_DOUBLE,
-			VARIABLE_GOODCOUNT, //Count of all basic types
+			VARIABLE_BASICCOUNT, //Count of all basic types
 
 			VARIABLE_STRUCT,
 			//VARIABLE_POINTER, //8 bytes 
 			VARIABLE_REALCOUNT, //Count of all types
 		};
+		//Extra metadata for variables that can apply to all types
 		struct CMetadata {
 			u8 isSigned : 2 = 0; //0 - cannot be unsigned or signed, 1 - Yes, 2 - No, 3 - Undefined behavior
 			u8 refType : 2 = 0; //0 - Literal, 1 - Reference, 2 - Pointer, 3 - Array (but arrays are same as a pointer???)
@@ -165,19 +202,8 @@ namespace lex {
 		};
 		static_assert(sizeof(CMetadata) == 1, "CMetadata's size is not a byte long!");
 
-		struct CVariableDefinition {
-			const char* name = nullptr;
-			EVariableType type = VARIABLE_BYTE;
-			CMetadata metadata = CMetadata();
-
-			//size_t m_Value1 = 0;
-			//size_t m_Value2 = 0;
-
-			static bool InString(string& p_Name, EVariableType* p_OutType = nullptr);
-		};
-		
-
-		extern const CVariableDefinition VARIABLE_DEFINITIONS[VARIABLE_GOODCOUNT];
+		extern const char* VARIABLE_DEFINITIONS[VARIABLE_BASICCOUNT];
+		extern bool NameMatchesBasicType(string& n, EVariableType* o = nullptr);
 
 #pragma endregion
 
@@ -199,6 +225,7 @@ namespace lex {
 			EVariableType type = VARIABLE_VOID;
 			CMetadata metadata = CMetadata();
 			any value = 0;
+			//EVariableIdentity identity = IDENTITY_INTLITERAL;
 			CScope scope = CScope();
 
 			CHypoVariable(string_view p_Name, EVariableType p_Type, CMetadata p_Metadata = CMetadata(), any p_Value = nullptr) {
@@ -268,6 +295,9 @@ namespace lex {
 			}
 
 		public:
+
+			CLexiler *m_Parent = nullptr;
+
 			enum ELineMode : u8 {
 				LINE_PREVIOUS = 0,
 				LINE_CURRENT, //???
@@ -306,6 +336,7 @@ namespace lex {
 		public:
 			vector<CKey_Word*> m_AllWords;
 			vector<CKey_Letter*> m_AllLetters;
+			vector<CUserDefinition> m_UserDefs;
 			keywords_t m_ParsedData;
 
 			CLexiler();
@@ -447,10 +478,23 @@ namespace lex {
 								varTypeIndex = 1;
 
 							}
-							string& type = keywords[varTypeIndex];
+							string type = keywords[varTypeIndex];
 							string& name = keywords[varTypeIndex + 1];
-
-							if (CVariableDefinition::InString(type, &outType)) {
+							//CHypoVariable varToAdd(name, VARIABLE_VOID);
+							bool isVar = NameMatchesBasicType(type, &outType);
+							if (!isVar) {
+								for (CUserDefinition& d : m_UserDefs) {
+									if (d.type != DEFINITION_TYPE)
+										continue;
+									if (d.name == type) {
+										type = d.identity.value;
+										isVar = true;
+										break;
+									}
+								}
+							}
+							
+							if (isVar) {
 
 								bool hasDefaultValue = false;
 								bool isFunc = false;
@@ -480,10 +524,10 @@ namespace lex {
 									std::println("Got a variable definition! ({} {} = {};)", keywords[varTypeIndex], keywords[varTypeIndex + 1], keywords[varTypeIndex + 2]);
 								}
 								//I just fucked this up! I didn't look at the result keyword! I assumed it would be a variable from the code 2 lines ago. SMH.
-								CHypoVariable theVar(name, keywords[varTypeIndex + 2]);
+								CHypoVariable toAdd(name, keywords[varTypeIndex + 2]);
 
 								
-								m_ParsedData.push_back(CKeyword{ .m_Instruction = KW_DEFINE, .m_SubType = (isFunc ? SUB_DEFINE_FUNCTION : SUB_DEFINE_VARIABLE), .m_Values = {theVar} });
+								m_ParsedData.push_back(CKeyword{ .m_Type = KW_DEFINE, .m_SubType = (isFunc ? SUB_DEFINE_FUNCTION : SUB_DEFINE_VARIABLE), .m_Values = {toAdd} });
 								return;
 								//break;
 							}
@@ -539,13 +583,13 @@ namespace lex {
 									switch (i) {
 									case 0: //If statement
 										//m_ParsedData.push_back(CKeyword{ .m_Instruction = KW_USE, .m_SubType = SUB_USE_VARIABLE, .m_Values});
-										m_ParsedData.push_back(CKeyword{ .m_Instruction = KW_OPERATION, .m_SubType = SUB_OP_CMP});
+										m_ParsedData.push_back(CKeyword{ .m_Type = KW_OPERATION, .m_SubType = SUB_OP_CMP});
 										//We are using a variable on the left side
 										if (isalpha(callKeywords[0][0])) {
-											m_ParsedData.push_back(CKeyword{ .m_Instruction = KW_USE, .m_SubType = SUB_USE_VARIABLE, .m_Values = {callKeywords[0]} });
+											m_ParsedData.push_back(CKeyword{ .m_Type = KW_USE, .m_SubType = SUB_USE_VARIABLE, .m_Values = {callKeywords[0]} });
 										}
 										else {
-											m_ParsedData.push_back(CKeyword{ .m_Instruction = KW_RAWEXPRESSION, .m_SubType = VARIABLEKW_INTLITERAL, .m_Values = {callKeywords[0]} });
+											m_ParsedData.push_back(CKeyword{ .m_Type = KW_RAWEXPRESSION, .m_SubType = IDENTITY_INTLITERAL, .m_Values = {callKeywords[0]} });
 										}
 										const char* comparisonStrings[]{
 											"==",
@@ -559,15 +603,15 @@ namespace lex {
 										constexpr u8 comparisonCount = 6;
 										for (u8 j = 0; j < comparisonCount;j++) {
 											if (callKeywords[1] == comparisonStrings[j]) {
-												m_ParsedData.push_back(CKeyword{ .m_Instruction = KW_COMPARE, .m_SubType = j });
+												m_ParsedData.push_back(CKeyword{ .m_Type = KW_COMPARE, .m_SubType = j });
 												break;
 											}
 										}
 										if (isalpha(callKeywords[2][0])) {
-											m_ParsedData.push_back(CKeyword{ .m_Instruction = KW_USE, .m_SubType = SUB_USE_VARIABLE, .m_Values = {callKeywords[2]} });
+											m_ParsedData.push_back(CKeyword{ .m_Type = KW_USE, .m_SubType = SUB_USE_VARIABLE, .m_Values = {callKeywords[2]} });
 										}
 										else {
-											m_ParsedData.push_back(CKeyword{ .m_Instruction = KW_RAWEXPRESSION, .m_SubType = VARIABLEKW_INTLITERAL, .m_Values = {callKeywords[2]} });
+											m_ParsedData.push_back(CKeyword{ .m_Type = KW_RAWEXPRESSION, .m_SubType = IDENTITY_INTLITERAL, .m_Values = {callKeywords[2]} });
 										}
 										break;
 										
@@ -586,7 +630,7 @@ namespace lex {
 								string& funcName = keywords[1];
 								string paramsString = funcName.substr(funcName.find('('));
 
-								if (!CVariableDefinition::InString(funcTypeString, &funcType)) {
+								if (!NameMatchesBasicType(funcTypeString, &funcType)) {
 									throw CCompError("Failed to find a valid type for function ({})!", funcName);
 								}
 
@@ -595,7 +639,7 @@ namespace lex {
 									//TODO - implement arguments/parameters
 								}
 								vector<any> data = { funcType, funcName };
-								m_ParsedData.push_back(CKeyword{ .m_Instruction = KW_DEFINE, .m_SubType = SUB_DEFINE_FUNCTION, .m_Values = data });
+								m_ParsedData.push_back(CKeyword{ .m_Type = KW_DEFINE, .m_SubType = SUB_DEFINE_FUNCTION, .m_Values = data });
 							}	break;
 
 							default:
@@ -604,13 +648,13 @@ namespace lex {
 								break;
 							}
 
-							m_ParsedData.push_back(CKeyword{ .m_Instruction = KW_EXPRESSION, .m_SubType = SUB_EXPRESSION_BEGIN });
+							m_ParsedData.push_back(CKeyword{ .m_Type = KW_EXPRESSION, .m_SubType = SUB_EXPRESSION_BEGIN });
 
 
 						}	break;
 
 						case '/':
-							throw CCompError("Implement me!");
+							//throw CCompError("Implement me!");
 							if (++i < p_String.length() && p_String[i] == '/') {
 								while (i < p_String.length() && p_String[i] != 0x0A) {
 									i++; //This will result in an infinite loop, as new lines are actually identifiers, and we deleted them... SMH
@@ -635,7 +679,7 @@ namespace lex {
 					return;
 				}
 				for (CKeyword& k : m_ParsedData) {
-					out << k.m_Instruction;
+					out << k.m_Type;
 					out << k.m_SubType;
 					for (any& value : k.m_Values) {
 						if (value.type() == typeid(string)) {
@@ -647,8 +691,8 @@ namespace lex {
 						else if (value.type() == typeid(EVariableType)) {
 							out << any_cast<EVariableType>(value);
 						}
-						else if (value.type() == typeid(EVariableKeywordData)) {
-							out << any_cast<EVariableKeywordData>(value);
+						else if (value.type() == typeid(EVariableIdentity)) {
+							out << any_cast<EVariableIdentity>(value);
 						}
 						else if (value.type() == typeid(u8)) {
 							out << any_cast<u8>(value);

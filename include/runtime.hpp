@@ -1,7 +1,6 @@
 #pragma once
 
 #include <types.hpp>
-
 namespace runtime {
 	enum EInstruction : u8 {
 		INST_NOP = 0,
