@@ -14,8 +14,7 @@ namespace runtime {
 		INST_DIV, //ditto
 		INST_POW, //ditto
 		INST_SQRT, //ditto
-		INST_CMP, //(output register index, register index or value, register index or value)
-
+		INST_CMPEQUAL, //(output register index, register index or value, register index or value)
 		INST_COUNT,
 	};
 	enum EIdentity : u8 {

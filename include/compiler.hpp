@@ -323,7 +323,7 @@ namespace compiler {
 			}	break;
 
 			case KW_COMPARE:
-
+				
 
 				break;
 

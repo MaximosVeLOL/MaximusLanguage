@@ -1,8 +1,8 @@
-
-
 int main() {
-	int max = 0;
-
-	max += 2;
-	return max;
+	int max = 5;
+	
+	if(max == 5) {
+		return 1;
+	}
+	return 0;
 }

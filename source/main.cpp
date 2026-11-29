@@ -2,12 +2,8 @@
 #include <compiler.hpp>
 #include <runtime.hpp>
 
-const char* testProg = 
-"module import std.io;\n"
-"int main() {\n"
-"	std.println(\"Hello World!\");\n"
-"	return 0;\n"
-"}";
+#include <chrono>
+#include <iostream>
 
 string readTextFile(fs::path p_Path) {
 	std::ifstream input(p_Path);
@@ -24,6 +20,18 @@ string readTextFile(fs::path p_Path) {
 }
 
 int main(int argc, char** argv) {
+	std::chrono::steady_clock c;
+	std::chrono::steady_clock::time_point p = c.now();
+	std::print("Hello world!\n");
+	std::chrono::steady_clock::time_point p2 = c.now();
+	printf("Hello world!\n");
+	std::chrono::steady_clock::time_point p3 = c.now();
+	std::cout << "Hello world!\n";
+	std::chrono::steady_clock::time_point p4 = c.now();
+	auto printlnTime = (p2 - p);
+	auto printfTime = (p3 - p2);
+	auto coutTime = (p4 - p3);
+	std::println("std::println():\t\t{}\nprintf():\t\t{}\ncout:\t\t\t{}", printlnTime, printfTime, coutTime);
 	string file = readTextFile("C:/source/UnisonProg/implementation/unison/test.unison");
 	if (file == "INVALID")
 		return 1;
