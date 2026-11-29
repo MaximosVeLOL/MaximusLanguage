@@ -1,8 +1,8 @@
-#define type byte = unsigned char;
 
-byte max = 0;
 
 int main() {
+	int max = 0;
+
 	max += 2;
-	return 0;
+	return max;
 }

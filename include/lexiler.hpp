@@ -10,6 +10,7 @@
 #include <filesystem>
 #include <fstream>
 #include <string_view>
+#include <runtime.hpp>
 
 namespace fs = std::filesystem;
 
@@ -114,6 +115,7 @@ namespace lex {
 		IDENTITY_USE,
 		//Uses a math expression maybe
 		IDENTITY_EXPRESSION,
+		IDENTITY_VARIABLE,
 	};
 
 	struct CKeyword;
@@ -204,6 +206,17 @@ namespace lex {
 
 		extern const char* VARIABLE_DEFINITIONS[VARIABLE_BASICCOUNT];
 		extern bool NameMatchesBasicType(string& n, EVariableType* o = nullptr);
+		/// <summary>
+		/// 
+		/// </summary>
+		/// <param name="p_TypeName"></param>
+		/// <param name="p_OutType"></param>
+		/// <returns>
+		/// 0 - No type
+		/// 1 - Basic type
+		/// 2 - User defined type
+		/// </returns>
+		extern u8 GetTypeFromString(string& p_TypeName, void* p_OutType);
 
 #pragma endregion
 
@@ -227,7 +240,7 @@ namespace lex {
 			any value = 0;
 			//EVariableIdentity identity = IDENTITY_INTLITERAL;
 			CScope scope = CScope();
-
+			runtime::ERegIndex regIndex = runtime::REGISTER_PROGINDEX;
 			CHypoVariable(string_view p_Name, EVariableType p_Type, CMetadata p_Metadata = CMetadata(), any p_Value = nullptr) {
 				name = p_Name;
 				type = p_Type;
@@ -511,20 +524,20 @@ namespace lex {
 									//So check for them!
 
 									if (name.contains("(")) {
-										std::println("Got an empty function definition for function ({})!", name);
-
+										//std::println("Got an empty function definition for function ({})!", name);
+										throw CCompError("Empty function definitions are not supported! (yet)");
 										isFunc = true;
 									}
 									else
 										throw CCompError("Variable with no value is set!");
 									//std::println("[Warning] Variable with no value is set! Defaulting to 0...");
 								}
-
+								string& value = keywords[varTypeIndex + 3];
 								if (!isFunc) {
-									std::println("Got a variable definition! ({} {} = {};)", keywords[varTypeIndex], keywords[varTypeIndex + 1], keywords[varTypeIndex + 2]);
+									std::println("Got a variable definition! ({} {} = {};)", keywords[varTypeIndex], keywords[varTypeIndex + 1], value);
 								}
 								//I just fucked this up! I didn't look at the result keyword! I assumed it would be a variable from the code 2 lines ago. SMH.
-								CHypoVariable toAdd(name, keywords[varTypeIndex + 2]);
+								CHypoVariable toAdd(name, value);
 
 								
 								m_ParsedData.push_back(CKeyword{ .m_Type = KW_DEFINE, .m_SubType = (isFunc ? SUB_DEFINE_FUNCTION : SUB_DEFINE_VARIABLE), .m_Values = {toAdd} });
@@ -627,9 +640,10 @@ namespace lex {
 								string& funcTypeString = keywords[0];
 								EVariableType funcType = VARIABLE_VOID;
 
-								string& funcName = keywords[1];
-								string paramsString = funcName.substr(funcName.find('('));
-
+								string funcName = keywords[1];
+								size_t leftParenthIndex = funcName.find('(');
+								string paramsString = funcName.substr(leftParenthIndex);
+								funcName = funcName.substr(0, leftParenthIndex);
 								if (!NameMatchesBasicType(funcTypeString, &funcType)) {
 									throw CCompError("Failed to find a valid type for function ({})!", funcName);
 								}

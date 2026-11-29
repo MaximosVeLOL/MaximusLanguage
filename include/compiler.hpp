@@ -40,7 +40,7 @@ namespace compiler {
 			vector<CArgument> arguments;
 		};
 		vector<CFunction> functionData;
-		auto tryGetFunction = [&](string_view p_Name, size_t* p_OutIndex = nullptr) -> CFunction& {
+		auto getFunction = [&](string_view p_Name, size_t* p_OutIndex = nullptr) -> CFunction& {
 			for (CFunction& f : functionData) {
 				if (f.name == p_Name) {
 					//if(p_OutIndex)
@@ -49,8 +49,19 @@ namespace compiler {
 				}
 			}
 			throw CCompError("Failed to find function ({})!", p_Name);
-			};
+		};
+		auto tryGetFunction = [&](string_view p_Name, size_t* p_OutIndex = nullptr) -> CFunction* {
+			for (CFunction& f : functionData) {
+				if (f.name == p_Name) {
+					//if(p_OutIndex)
+					//	*p_OutIndex = 
+					return &f;
+				}
+			}
+			return nullptr;
+		};
 
+		CFunction* curFunction = nullptr;
 		ESpace curSpace = SPACE_NONE;
 
 		size_t i = 0;
@@ -65,6 +76,20 @@ namespace compiler {
 			void clear() {
 				variables.clear();
 			}
+			CHypoVariable* tryGetVariable(string& p_Name) {
+				for (CHypoVariable& var : variables) {
+					if (var.name == p_Name)
+						return &var;
+				}
+				return nullptr;
+			}
+			CHypoVariable& getVariable(string& p_Name) {
+				for (CHypoVariable& var : variables) {
+					if (var.name == p_Name)
+						return var;
+				}
+				throw CCompError("Failed to find a variable by the name of ({})!", p_Name);
+			}
 		} hypoSituation;
 
 
@@ -78,17 +103,26 @@ namespace compiler {
 			CKeyword& kw = p_Keywords[i];
 			switch (kw.m_Type) {
 			case KW_DEFINE:
-				//We should expect atleast this data: (type name)
 				//For variables we need (value)
 				//For functions we need (KW_EXPRESSION SUB_EXPRESSION_BEGIN), and the end subtype aswell.
 
+				
+
+
 				switch (kw.m_SubType) {
 				case SUB_DEFINE_VARIABLE: {
-
+					//Needs: (CHypoVariable)
+					CHypoVariable var = any_cast<CHypoVariable>(kw.m_Values[0]);
+					var.regIndex = static_cast<ERegIndex>(REGISTER_A0 + hypoSituation.variables.size());
+					hypoSituation.variables.push_back(var);
+					size_t value = (size_t)any_cast<int>(var.value);
+					code.push_back(CBytecode(INST_PUSH, COperand{ .identity = IDENTITY_REGISTER, .value = var.regIndex }, COperand{ .identity = IDENTITY_RAW, .value = value }));
 				}	break;
 
 				case SUB_DEFINE_FUNCTION: {
+					//Needs: (func type, func name, arguments array (not implemented))
 					functionData.push_back(CFunction{ .retType = any_cast<EVariableType>(kw.m_Values[0]), .name = any_cast<string>(kw.m_Values[1]), .offset = code.size() });
+					curFunction = &functionData.front();
 					CKeyword& next = tryGetNext();
 					if (!next.Fits(KW_EXPRESSION, SUB_EXPRESSION_BEGIN)) {
 						throw CCompError("Failed to find a beginning expression for function!");
@@ -108,7 +142,7 @@ namespace compiler {
 
 				case SUB_USE_FUNCTION: {
 					//We need this: [func name, argument vector]
-					CFunction& f = tryGetFunction(any_cast<string>(kw.m_Values[0]));
+					CFunction& f = getFunction(any_cast<string>(kw.m_Values[0]));
 					u8 argIndex = 0;
 					for (CHypoVariable& var : any_cast<vector<CHypoVariable>>(kw.m_Values[1])) {
 						switch (var.type) {
@@ -131,24 +165,74 @@ namespace compiler {
 
 					code.push_back(CBytecode(INST_PUSH, COperand{ .identity = IDENTITY_REGISTER, .value = REGISTER_FUNCADDR }, COperand{ .identity = IDENTITY_REGISTER, .value = REGISTER_PROGINDEX }));
 					code.push_back(CBytecode(INST_JAL, COperand{ .identity = IDENTITY_ADDR, .value = f.offset }));
-
+					
 				}	break; //SUB_USE_FUNCTION
 				}
 			} break; //KW_USE
 
-			case KW_OPERATION:
+			case KW_OPERATION: {
+				
 				//All operations should go like this (output input input)
 				//So in this situation:
 
 				//byte max = 0;
 				//max += 2;
 
-				//It would be like this: (hypovariable, )
+				//It would be like this: (name, values, ...)
 
+				//And in this situation
+
+				//int max = 0;
+				//int othervar = 2;
+				//max = othervar + 2;
+				//It would be like this (name, CHypoVariable, value)
+
+				if (kw.m_Values.size() < 2)
+					throw CCompError("Expected (variable, values...) but got less than expected!");
+
+				string outputVarName = any_cast<string>(kw.m_Values[0]);
+				size_t addition = 0;
+				for (size_t j = 1; j < kw.m_Values.size();j++) {
+					string cur = any_cast<string>(kw.m_Values[j]);
+					CHypoVariable* curAsVar = hypoSituation.tryGetVariable(cur);
+					if (!curAsVar) { //We are not a variable, so add the value!
+						if (cur[0] == '\"')
+							throw CCompError("Expected a number, got \'\"\'");
+						if (!isdigit(cur[0])) {
+							if (cur == "true")
+								addition += 1;
+							else if (cur == "false")
+								addition += 0;
+							else
+								throw CCompError("Expected a value, got ({})", cur);
+						}
+						if (cur.contains('.')) {
+							throw CCompError("Decimal values are not supported! (yet)");
+							if (cur[cur.length() - 1] = 'f') {
+
+							}
+							else {
+
+							}
+							break;
+						}
+						try {
+							signed long long int value = std::stoll(cur);
+							addition += value;
+						}
+						catch (std::exception e) {
+							const char* what = e.what();
+							throw CCompError("Failed to parse addition value! (error: {})", what);
+						}
+						break;
+					}
+				}
+				
 
 				switch (kw.m_SubType) {
 				case SUB_OP_ADD: {
-
+					CHypoVariable& output = hypoSituation.getVariable(outputVarName);
+					code.push_back(CBytecode(INST_ADD, COperand{ .identity = IDENTITY_REGISTER, .value = output.regIndex }, COperand{ .identity = IDENTITY_REGISTER, .value = output.regIndex }, COperand{.identity = IDENTITY_RAW, .value = addition}));
 				} break;
 				case SUB_OP_SUB: {
 
@@ -169,7 +253,7 @@ namespace compiler {
 
 				} break;
 				}
-				break;
+			}	break;
 
 			case KW_EXPRESSION: {
 				if (kw.m_SubType == SUB_EXPRESSION_BEGIN) {
@@ -210,9 +294,30 @@ namespace compiler {
 				}	break;
 
 			case KW_RETURN:
-				//Needs: (ret type, ret value)
-				std::println("[Placeholder] Ignoring return value for now.");
-				code.push_back(CBytecode(INST_JAL, COperand{ .identity = IDENTITY_REGISTER, .value = REGISTER_FUNCADDR }));
+				//Needs:	(identity, value as string)
+				size_t retValue = 0;
+				EVariableIdentity identity = any_cast<EVariableIdentity>(kw.m_Values[0]);
+				string value = any_cast<string>(kw.m_Values[1]);
+				switch (identity) {
+				case IDENTITY_INTLITERAL: {
+					code.push_back(CBytecode(INST_PUSH, COperand{ .identity = IDENTITY_REGISTER, .value = REGISTER_RETVALUE }, COperand{ .identity = IDENTITY_RAW, .value = (size_t)std::stoll(value) }));
+
+				}	break;
+
+				case IDENTITY_FLOATLITERAL:
+
+					break;
+
+				case IDENTITY_VARIABLE: {
+					CHypoVariable& var = hypoSituation.getVariable(value);
+					//TODO - Add type based int stuff here
+					code.push_back(CBytecode(INST_PUSH, COperand{ .identity = IDENTITY_REGISTER, .value = REGISTER_RETVALUE }, COperand{ .identity = IDENTITY_REGISTER, .value = (size_t)any_cast<int>(var.value) } ));
+				}	break;
+				}
+				//std::println("[Placeholder] Ignoring return value for now.");
+				//If we are main, we are not going to return
+				if(curFunction->name != "main")
+					code.push_back(CBytecode(INST_JAL, COperand{ .identity = IDENTITY_REGISTER, .value = REGISTER_FUNCADDR }));
 				break;
 
 			}	break;
@@ -226,6 +331,14 @@ namespace compiler {
 
 			}
 		}
+		CFunction* mainFunction = tryGetFunction("main");
+		if (mainFunction) {
+			ret.entryPoint = mainFunction->offset;
+		}
+		ret.code = new CBytecode[code.size()];
+		std::memcpy(ret.code, code.data(), code.size() * sizeof(CBytecode));
+		ret.codeLength = code.size();
+
 		return ret;
 	}
 }

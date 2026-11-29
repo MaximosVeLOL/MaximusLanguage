@@ -55,6 +55,7 @@ CREATE_INSTRUCTION { \
 					break;
 
 				case IDENTITY_REGISTER:
+					p_Runtime.GetRegister(asRegIndex(targetRegister.value)) = p_Runtime.GetRegister(asRegIndex(inputValue.value));
 
 					break;
 				}
@@ -98,11 +99,12 @@ CREATE_INSTRUCTION { \
 	
 	void CRuntime::Execute(file::CProgram p_Program) {
 		m_Program = &p_Program;
-		*m_ProgramIndex = m_Program->entryPoint;
-		while (*m_ProgramIndex < m_Program->codeLength) {
+		u64& progIndex = GetProgramIndex();
+		while (progIndex < m_Program->codeLength) {
 			CBytecode& curBytecode = m_Program->code[*m_ProgramIndex];
 			inst::INSTRUCTIONS[curBytecode.instruction](*this, curBytecode.operands);
-			*m_ProgramIndex++;
+			progIndex++;
 		}
+		std::println("Exited with code {}", m_Registers[REGISTER_RETVALUE]);
 	}
 }

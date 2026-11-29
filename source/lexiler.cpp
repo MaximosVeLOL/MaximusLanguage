@@ -31,6 +31,15 @@ namespace lex {
 			return false;
 		}
 
+		u8 GetTypeFromString(string& p_TypeName, void* p_OutType) {
+			if (NameMatchesBasicType(p_TypeName, static_cast<EVariableType*>(p_OutType))) {
+				return 1;
+			}
+
+
+			return 0;
+		}
+
 
 
 		CLexiler::CLexiler() {
@@ -122,14 +131,20 @@ namespace lex {
 						if (p_Keywords[1][0] == '\"') {
 							values.push_back(IDENTITY_STRINGLITERAL);
 						}
-						else if (p_Keywords[1].contains(".")) {
-							values.push_back(IDENTITY_FLOATLITERAL);
+						else if(isdigit(p_Keywords[1][0])) {
+							if (p_Keywords[1].contains(".")) {
+								values.push_back(IDENTITY_FLOATLITERAL);
+							}
+							else {
+								values.push_back(IDENTITY_INTLITERAL);
+							}
 						}
-						else {
-							values.push_back(IDENTITY_INTLITERAL);
+						else { //Variable name
+							values.push_back(IDENTITY_VARIABLE);
 						}
-						std::println("Returning {}!", p_Keywords[1]);
+						//std::println("Returning {}!", p_Keywords[1]);
 					}
+					values.push_back(p_Keywords[1]);
 
 					return { CKeyword{.m_Type = KW_RETURN, .m_Values = values} };
 				}
@@ -174,8 +189,8 @@ namespace lex {
 
 
 					return {
-						CKeyword{.m_Type = KW_USE, .m_SubType = SUB_USE_VARIABLE, .m_Values = {var} },
-						CKeyword{.m_Type = KW_OPERATION, .m_SubType = SUB_OP_ADD, .m_Values = {addition}}
+						//CKeyword{.m_Type = KW_USE, .m_SubType = SUB_USE_VARIABLE, .m_Values = {var} },
+						CKeyword{.m_Type = KW_OPERATION, .m_SubType = SUB_OP_ADD, .m_Values = {var, addition}}
 					};
 				}
 			};

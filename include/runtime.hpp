@@ -82,6 +82,9 @@ namespace runtime {
 		REGISTER_A13,
 		REGISTER_A14,
 		REGISTER_A15,
+		//Function variables
+
+		
 		//Argument variables
 		REGISTER_P0,
 		REGISTER_P1,
@@ -89,9 +92,11 @@ namespace runtime {
 		REGISTER_P3,
 		REGISTER_P4,
 		REGISTER_P5,
-
+		//Core function related
 		REGISTER_PROGINDEX, //Index of code (read only)
-		REGISTER_FUNCADDR, //
+		REGISTER_FUNCADDR, //Address of the function call (the line of it plus 1)
+		REGISTER_RETVALUE,
+
 		REGISTER_AMOUNT,
 	};
 
