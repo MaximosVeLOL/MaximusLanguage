@@ -122,7 +122,7 @@ namespace compiler {
 				case SUB_DEFINE_FUNCTION: {
 					//Needs: (func type, func name, arguments array (not implemented))
 					functionData.push_back(CFunction{ .retType = any_cast<EVariableType>(kw.m_Values[0]), .name = any_cast<string>(kw.m_Values[1]), .offset = code.size() });
-					curFunction = &functionData.front();
+					curFunction = &functionData.back();
 					CKeyword& next = tryGetNext();
 					if (!next.Fits(KW_EXPRESSION, SUB_EXPRESSION_BEGIN)) {
 						throw CCompError("Failed to find a beginning expression for function!");
@@ -187,72 +187,107 @@ namespace compiler {
 				//max = othervar + 2;
 				//It would be like this (name, CHypoVariable, value)
 
+				//TODO - We gotta redo this function seperate SUB_OP_EQUALS from the normal functions
 				if (kw.m_Values.size() < 2)
 					throw CCompError("Expected (variable, values...) but got less than expected!");
-
 				string outputVarName = any_cast<string>(kw.m_Values[0]);
 				size_t addition = 0;
-				for (size_t j = 1; j < kw.m_Values.size();j++) {
-					string cur = any_cast<string>(kw.m_Values[j]);
-					CHypoVariable* curAsVar = hypoSituation.tryGetVariable(cur);
-					if (!curAsVar) { //We are not a variable, so add the value!
-						if (cur[0] == '\"')
-							throw CCompError("Expected a number, got \'\"\'");
-						if (!isdigit(cur[0])) {
-							if (cur == "true")
-								addition += 1;
-							else if (cur == "false")
-								addition += 0;
-							else
-								throw CCompError("Expected a value, got ({})", cur);
-						}
-						if (cur.contains('.')) {
-							throw CCompError("Decimal values are not supported! (yet)");
-							if (cur[cur.length() - 1] = 'f') {
 
+				if (kw.m_SubType < SUB_OP_EQUALS) {
+					//Parse values and convert to string
+					for (size_t j = 1; j < kw.m_Values.size();j++) {
+						string cur = any_cast<string>(kw.m_Values[j]);
+						CHypoVariable* curAsVar = hypoSituation.tryGetVariable(cur);
+						if (!curAsVar) { //We are not a variable, so add the value!
+							if (cur[0] == '\"')
+								throw CCompError("Expected a number, got \'\"\'");
+							if (!isdigit(cur[0])) {
+								if (cur == "true")
+									addition += 1;
+								else if (cur == "false")
+									addition += 0;
+								else
+									throw CCompError("Expected a value, got ({})", cur);
 							}
-							else {
+							if (cur.contains('.')) {
+								throw CCompError("Decimal values are not supported! (yet)");
+								if (cur[cur.length() - 1] = 'f') {
 
+								}
+								else {
+
+								}
+								break;
+							}
+							try {
+								signed long long int value = std::stoll(cur);
+								addition += value;
+							}
+							catch (std::exception e) {
+								const char* what = e.what();
+								throw CCompError("Failed to parse addition value! (error: {})", what);
 							}
 							break;
 						}
-						try {
-							signed long long int value = std::stoll(cur);
-							addition += value;
-						}
-						catch (std::exception e) {
-							const char* what = e.what();
-							throw CCompError("Failed to parse addition value! (error: {})", what);
-						}
-						break;
 					}
 				}
 				
-
+				CHypoVariable& output = hypoSituation.getVariable(outputVarName);
+				EInstruction outInst = INST_NOP;
 				switch (kw.m_SubType) {
 				case SUB_OP_ADD: {
-					CHypoVariable& output = hypoSituation.getVariable(outputVarName);
-					code.push_back(CBytecode(INST_ADD, COperand{ .identity = IDENTITY_REGISTER, .value = output.regIndex }, COperand{ .identity = IDENTITY_REGISTER, .value = output.regIndex }, COperand{.identity = IDENTITY_RAW, .value = addition}));
+					outInst = INST_ADD;
 				} break;
 				case SUB_OP_SUB: {
-
+					outInst = INST_SUB;
 				} break;
 				case SUB_OP_MUL: {
-
+					outInst = INST_MUL;
 				} break;
 				case SUB_OP_DIV: {
-
+					outInst = INST_DIV;
 				} break;
 				case SUB_OP_POW: {
-
+					outInst = INST_POW;
 				} break;
 				case SUB_OP_SQRT: {
-
+					outInst = INST_SQRT;
 				} break;
 				case SUB_OP_CMP: {
 
 				} break;
+
+				case SUB_OP_EQUALS: {
+					//Needs: (var name, [value, function, variable])
+					string value = any_cast<string>(kw.m_Values[2]);
+					COperand outOperand = COperand();
+					switch (any_cast<EVariableIdentity>(kw.m_Values[1])) {
+					case IDENTITY_INTLITERAL:
+					//case IDENTITY_FLOATLITERAL:
+					//case IDENTITY_STRINGLITERAL:
+						outOperand = COperand{ .identity = IDENTITY_RAW, .value = std::stoull(value) };
+						break;
+
+					case IDENTITY_VARIABLE: {
+						CHypoVariable& var = hypoSituation.getVariable(value);
+						outOperand = COperand{ .identity = IDENTITY_REGISTER, .value = var.regIndex };
+					}	break;
+
+					case IDENTITY_FUNCTIONCALL:
+						CFunction& func = getFunction(value.substr(0, value.length() - 2));
+						//TODO - Add arguments
+						code.push_back(CBytecode(INST_JAL, COperand{ .identity = IDENTITY_ADDR, .value = func.offset }));
+						outOperand = COperand{ .identity = IDENTITY_REGISTER, .value =  REGISTER_RETVALUE};
+
+						break;
+					}
+					code.push_back(CBytecode(INST_PUSH, COperand{ .identity = IDENTITY_REGISTER, .value = output.regIndex }, outOperand));
+				} break;
 				}
+
+				code.push_back(CBytecode(outInst, COperand{ .identity = IDENTITY_REGISTER, .value = output.regIndex }, COperand{ .identity = IDENTITY_REGISTER, .value = output.regIndex }, COperand{ .identity = IDENTITY_RAW, .value = addition }));
+
+
 			}	break;
 
 			case KW_EXPRESSION: {
@@ -311,7 +346,7 @@ namespace compiler {
 				case IDENTITY_VARIABLE: {
 					CHypoVariable& var = hypoSituation.getVariable(value);
 					//TODO - Add type based int stuff here
-					code.push_back(CBytecode(INST_PUSH, COperand{ .identity = IDENTITY_REGISTER, .value = REGISTER_RETVALUE }, COperand{ .identity = IDENTITY_REGISTER, .value = (size_t)any_cast<int>(var.value) } ));
+					code.push_back(CBytecode(INST_PUSH, COperand{ .identity = IDENTITY_REGISTER, .value = REGISTER_RETVALUE }, COperand{ .identity = IDENTITY_REGISTER, .value = var.regIndex } ));
 				}	break;
 				}
 				//std::println("[Placeholder] Ignoring return value for now.");

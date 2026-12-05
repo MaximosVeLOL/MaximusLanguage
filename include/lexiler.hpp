@@ -73,6 +73,7 @@ namespace lex {
 		SUB_OP_POW,
 		SUB_OP_SQRT,
 		SUB_OP_CMP,
+		SUB_OP_EQUALS
 
 		DEFINE_SUBTYPES_END
 
@@ -116,7 +117,27 @@ namespace lex {
 		//Uses a math expression maybe
 		IDENTITY_EXPRESSION,
 		IDENTITY_VARIABLE,
+		IDENTITY_FUNCTIONCALL,
 	};
+	inline EVariableIdentity IdentifyExpression(string& p_Expression) {
+		if (p_Expression[0] == '\"') {
+			return IDENTITY_STRINGLITERAL;
+		}
+		else if (isdigit(p_Expression[0])) {
+			if (p_Expression.contains(".")) {
+				return IDENTITY_FLOATLITERAL;
+			}
+			else {
+				return IDENTITY_INTLITERAL;
+			}
+		}
+		else { //Variable name
+			if (p_Expression[p_Expression.length() - 1] == ')')
+				return IDENTITY_FUNCTIONCALL;
+			return IDENTITY_VARIABLE;
+		}
+	}
+
 
 	struct CKeyword;
 	using keywords_t = vector<CKeyword>;
@@ -144,7 +165,9 @@ namespace lex {
 			ret.value = value;
 			return ret;
 		}
+		//static bool VariableIdentityFitsType(EVariableIdentity p_Identity, EVariableType p_Type);
 	};
+
 
 	struct CKeyword {
 		EKeyword m_Type = KW_DEFINE;
@@ -276,7 +299,6 @@ namespace lex {
 		};
 
 
-
 		class CCompError : public std::runtime_error {
 		public:
 			CCompError(const char* m) : std::runtime_error(m) {}
@@ -354,7 +376,6 @@ namespace lex {
 
 			CLexiler();
 
-
 			void ParseString(string p_String) {
 				p_String.erase(std::remove(p_String.begin(), p_String.end(), '\n'), p_String.cend());
 				p_String.erase(std::remove(p_String.begin(), p_String.end(), '\t'), p_String.cend());
@@ -427,6 +448,7 @@ namespace lex {
 
 						case '}':
 							inTerritory = false;
+							lastJ = j + 1;
 							break;
 						}
 						//HACK!
@@ -459,12 +481,13 @@ namespace lex {
 					if (ret.empty()) {
 						//std::println("Hello World!");
 						//            ^
-						for (const string& str : keywords) {
+						for (size_t stringI = 0; i < keywords.size();stringI++) {
+							string& str = keywords[stringI];
 							for (j = 0; j < str.length();j++) {
 								char cur = str[j];
 								for (CKey_Letter*& l : m_AllLetters) {
 									if (l->Compare(cur)) {
-										ret = l->Parse(keywords, j); //Get the whole line
+										ret = l->Parse(keywords, stringI); //Get the whole line
 										break;
 									}
 								}
@@ -477,6 +500,14 @@ namespace lex {
 							}
 							else if (keywords.size() <= 0) {
 								throw CCompError("No keywords! (how can this happen?)");
+							}
+							//var = value;
+							else if (keywords.size() == 3) {
+								string& name = keywords[0];
+								string& value = keywords[2];
+								std::println("Got \"equals\" operand! {} = {}", name, value);
+								m_ParsedData.push_back(CKeyword{ .m_Type = KW_OPERATION, .m_SubType = SUB_OP_EQUALS, .m_Values = {name, IdentifyExpression(value), value}});
+								return;
 							}
 							//Check for variable definitions
 							//int max = 0;
@@ -680,7 +711,12 @@ namespace lex {
 						case 0x0A:
 							i++; //skip the 0x0D (we already skipped this current)
 							break;
+						case '}': //Skip this for now.
+							//i++;
+							break;
 						}
+
+
 					}
 				}
 				catch (CCompError e) {

@@ -78,44 +78,44 @@ namespace lex {
 					//3. An expression (  (u8)(0 + 0)  )
 					//This here is so stupid, and I hate it. We are only going to do function calls for now.
 
-					if (p_Keywords.size() == 1) { //1 keyword = function call
-						string& line = p_Keywords[0];
 
-						size_t leftIndex = line.find_first_of('(');
-						string funcName = line.substr(0, leftIndex);
-						string paramString = line.substr(leftIndex + 1, (line.find_last_of(')') - (leftIndex + 1)));
-						vector<CHypoVariable> arguments;
-						bool inTerritory = false;
-						size_t prevI = 0;
-						for (size_t i = 0; i < paramString.length();i++) {
-							char& cur = paramString[i];
-							switch (cur) {
+					string& line = p_Keywords[p_MyIndex];
 
-							case ',': {
-								string curArg = paramString.substr(prevI, (i - prevI));
+					size_t leftIndex = line.find_first_of('(');
+					string funcName = line.substr(0, leftIndex);
+					string paramString = line.substr(leftIndex + 1, (line.find_last_of(')') - (leftIndex + 1)));
+					vector<CHypoVariable> arguments;
+					bool inTerritory = false;
+					size_t prevI = 0;
+					for (size_t i = 0; i < paramString.length();i++) {
+						char& cur = paramString[i];
+						switch (cur) {
 
-								CHypoVariable toAdd("parameter", curArg);
+						case ',': {
+							string curArg = paramString.substr(prevI, (i - prevI));
+
+							CHypoVariable toAdd("parameter", curArg);
 								
-								arguments.push_back(toAdd);
-								prevI = i + 1;
-							}	break;
+							arguments.push_back(toAdd);
+							prevI = i + 1;
+						}	break;
 
-							case '(':
-								inTerritory = true;
-								break;
+						case '(':
+							inTerritory = true;
+							break;
 
-							case ')':
-								inTerritory = false;
-								break;
+						case ')':
+							inTerritory = false;
+							break;
 
-							case '\"':
-								inTerritory = !inTerritory;
-								break;
-							}
+						case '\"':
+							inTerritory = !inTerritory;
+							break;
 						}
-						std::println("Going to call a function called ({}) with {} arguments", funcName, arguments.size());
-						return { CKeyword{.m_Type = KW_USE, .m_SubType = SUB_USE_FUNCTION, .m_Values = {funcName, arguments} } };
 					}
+					std::println("Going to call a function called ({}) with {} arguments", funcName, arguments.size());
+					return { CKeyword{.m_Type = KW_USE, .m_SubType = SUB_USE_FUNCTION, .m_Values = {funcName, arguments} } };
+
 				}
 			};
 			m_AllLetters.push_back(new CL_LeftParenth());
@@ -128,20 +128,8 @@ namespace lex {
 				keywords_t Parse(vector<string>& p_Keywords, size_t p_MyIndex) override {
 					vector<any> values;
 					if (p_Keywords.size() == 2) {
-						if (p_Keywords[1][0] == '\"') {
-							values.push_back(IDENTITY_STRINGLITERAL);
-						}
-						else if(isdigit(p_Keywords[1][0])) {
-							if (p_Keywords[1].contains(".")) {
-								values.push_back(IDENTITY_FLOATLITERAL);
-							}
-							else {
-								values.push_back(IDENTITY_INTLITERAL);
-							}
-						}
-						else { //Variable name
-							values.push_back(IDENTITY_VARIABLE);
-						}
+
+						values.push_back(IdentifyExpression(p_Keywords[1]));
 						//std::println("Returning {}!", p_Keywords[1]);
 					}
 					values.push_back(p_Keywords[1]);
@@ -195,6 +183,29 @@ namespace lex {
 				}
 			};
 			m_AllWords.push_back(new CW_OperatorPlusEqual());
+			class CW_OperatorMinusEqual : public CKey_Word {
+			public:
+				CW_OperatorMinusEqual() {
+					m_Word = "-=";
+				}
+				keywords_t Parse(vector<string>& p_Keywords, size_t p_MyIndex) override {
+					//There should atleast be 3 key words total:
+					//variable += value;
+					//AssertCondition(p_Keywords.size() == 3, "Keywords size is not equal to 3! (got {})", p_Keywords.size());
+					if (p_Keywords.size() != 3)
+						throw CCompError("Expected 3 operands when using \'+=\' operator");
+					string& var = p_Keywords[0];
+					string& plusEqual = p_Keywords[1];
+					string& addition = p_Keywords[2];
+
+
+					return {
+						//CKeyword{.m_Type = KW_USE, .m_SubType = SUB_USE_VARIABLE, .m_Values = {var} },
+						CKeyword{.m_Type = KW_OPERATION, .m_SubType = SUB_OP_SUB, .m_Values = {var, addition}}
+					};
+				}
+			};
+			m_AllWords.push_back(new CW_OperatorMinusEqual());
 			class CW_Define : public CKey_Word {
 			public:
 				CW_Define() {

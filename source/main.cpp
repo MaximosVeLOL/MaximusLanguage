@@ -20,18 +20,6 @@ string readTextFile(fs::path p_Path) {
 }
 
 int main(int argc, char** argv) {
-	std::chrono::steady_clock c;
-	std::chrono::steady_clock::time_point p = c.now();
-	std::print("Hello world!\n");
-	std::chrono::steady_clock::time_point p2 = c.now();
-	printf("Hello world!\n");
-	std::chrono::steady_clock::time_point p3 = c.now();
-	std::cout << "Hello world!\n";
-	std::chrono::steady_clock::time_point p4 = c.now();
-	auto printlnTime = (p2 - p);
-	auto printfTime = (p3 - p2);
-	auto coutTime = (p4 - p3);
-	std::println("std::println():\t\t{}\nprintf():\t\t{}\ncout:\t\t\t{}", printlnTime, printfTime, coutTime);
 	string file = readTextFile("C:/source/UnisonProg/implementation/unison/test.unison");
 	if (file == "INVALID")
 		return 1;
@@ -40,6 +28,7 @@ int main(int argc, char** argv) {
 	try {
 		lex.ParseString(file);
 		runtime::file::CProgram program = compiler::Compile(lex.m_ParsedData);
+		program.DebugLogProgram();
 		CRuntime runtime = CRuntime();
 		runtime.Execute(program);
 	}

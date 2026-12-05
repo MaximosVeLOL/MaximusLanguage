@@ -1,6 +1,8 @@
 #pragma once
 
 #include <types.hpp>
+#include <print> //For printing utilities
+
 namespace runtime {
 	enum EInstruction : u8 {
 		INST_NOP = 0,
@@ -17,11 +19,30 @@ namespace runtime {
 		INST_CMPEQUAL, //(output register index, register index or value, register index or value)
 		INST_COUNT,
 	};
+	inline const char* EInstruction_TOSTRING[INST_COUNT] = {
+		"NOP",
+		"PUSH",
+		"POP",
+		"JAL",
+		"ADD",
+		"SUB",
+		"MUL",
+		"DIV",
+		"POW",
+		"SQRT",
+		"CMPEQUAL",
+	};
 	enum EIdentity : u8 {
 		IDENTITY_NONE,
 		IDENTITY_RAW,
 		IDENTITY_ADDR,
 		IDENTITY_REGISTER,
+	};
+	inline const char* EIdentity_TOSTRING[IDENTITY_REGISTER + 4] = {
+		"#",
+		"@",
+		"$",
+
 	};
 
 	struct COperand {
@@ -49,7 +70,33 @@ namespace runtime {
 			u8* data = nullptr;
 			u64 length = 0;
 		};
-
+		inline const char* ERegIndex_TOSTRING[] = {
+			"A0",
+			"A1",
+			"A2",
+			"A3",
+			"A4",
+			"A5",
+			"A6",
+			"A7",
+			"A8",
+			"A9",
+			"A10",
+			"A11",
+			"A12",
+			"A13",
+			"A14",
+			"A15",
+			"P0",
+			"P1",
+			"P2",
+			"P3",
+			"P4",
+			"P5",
+			"PROGINDEX",
+			"FUNCADDR",
+			"RETVALUE",
+		};
 		struct CProgram {
 			//Data to be referenced by the program, like string literals.
 			//CData* data = nullptr;
@@ -57,6 +104,25 @@ namespace runtime {
 			CBytecode* code = nullptr;
 			u64 codeLength = 0;
 			u64 entryPoint = 0;
+
+			void DebugLogProgram() {
+				std::println("Program code: ");
+				for (u64 i = 0; i < codeLength;i++) {
+					CBytecode& cur = code[i];
+					std::print("\t{} ", EInstruction_TOSTRING[cur.instruction]);
+					for (u8 o = 0; o < OPERAND_COUNT;o++) {
+						COperand& operand = cur.operands[o];
+						if (operand.identity == IDENTITY_NONE)
+							break;
+						if(operand.identity == IDENTITY_REGISTER)
+							std::print("{}{} ", EIdentity_TOSTRING[operand.identity - 1], ERegIndex_TOSTRING[operand.value]);
+						else 
+							std::print("{}{} ", EIdentity_TOSTRING[operand.identity - 1], operand.value);
+					}
+					std::println();
+
+				}
+			}
 		};
 		struct CDebug {
 			

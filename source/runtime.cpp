@@ -4,6 +4,11 @@
 #include <stdexcept>
 
 namespace runtime {
+
+
+
+
+
 	class CRuntimeError : public std::runtime_error {
 	public:
 		CRuntimeError(const char* m) : std::runtime_error(m) {}
@@ -100,8 +105,10 @@ CREATE_INSTRUCTION { \
 	void CRuntime::Execute(file::CProgram p_Program) {
 		m_Program = &p_Program;
 		u64& progIndex = GetProgramIndex();
+		progIndex = p_Program.entryPoint;
 		while (progIndex < m_Program->codeLength) {
 			CBytecode& curBytecode = m_Program->code[*m_ProgramIndex];
+			//We have to fix the bug that causes infinite loops from JAL
 			inst::INSTRUCTIONS[curBytecode.instruction](*this, curBytecode.operands);
 			progIndex++;
 		}
