@@ -1,0 +1,17 @@
+module export std.io;
+module private {
+	module import std.types;
+}
+
+
+namespace std {
+	template<typename Type, typename Length>
+	class list {
+	private:
+		Type* m_Data = null;
+		Length m_Length = 0;
+	public:
+		
+
+	}
+}

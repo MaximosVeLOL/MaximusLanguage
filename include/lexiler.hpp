@@ -105,65 +105,49 @@ namespace lex {
 
 #pragma endregion
 
-	enum EVariableIdentity : u8 {
+	enum EValueIdentity : u8 {
+		IDENTITY_NONE,
 		//Raw numbers (0, 1, 2, ect.)
-		IDENTITY_INTLITERAL = 0,
+		IDENTITY_INTLITERAL,
 		//Real values (3.141592653589f, 67.6767f, ect.)
-		IDENTITY_FLOATLITERAL,
+		IDENTITY_DECIMALLITERAL,
 		//Raw strings ("raw string", "tung tung")
 		IDENTITY_STRINGLITERAL,
+		//True or false
+		IDENTITY_BOOLLITERAL,
 		//Uses another variable, a member of a variable, or a function call (with the subtypes being the subtypes of the use instruction)
 		IDENTITY_USE,
 		//Uses a math expression maybe
 		IDENTITY_EXPRESSION,
+		//Uses a variable (can be members of a struct or class
 		IDENTITY_VARIABLE,
 		IDENTITY_FUNCTIONCALL,
 	};
-	inline EVariableIdentity IdentifyExpression(string& p_Expression) {
-		if (p_Expression[0] == '\"') {
-			return IDENTITY_STRINGLITERAL;
-		}
-		else if (isdigit(p_Expression[0])) {
-			if (p_Expression.contains(".")) {
-				return IDENTITY_FLOATLITERAL;
-			}
-			else {
-				return IDENTITY_INTLITERAL;
-			}
-		}
-		else { //Variable name
-			if (p_Expression[p_Expression.length() - 1] == ')')
-				return IDENTITY_FUNCTIONCALL;
-			return IDENTITY_VARIABLE;
-		}
-	}
 
 
 	struct CKeyword;
 	using keywords_t = vector<CKeyword>;
 
-	struct CIdentity {
-		u8 identity;
-		string value;
+	struct CValueIdentity {
+		u8 identity = IDENTITY_NONE;
+		any value = nullptr;
 
-		static CIdentity varvalue_from_string(string value) {
-			CIdentity ret;
-			if (value[0] == '\'') {
-				ret.identity = IDENTITY_INTLITERAL;
+		CValueIdentity() {}
+		CValueIdentity(const string& p_Value) {
+			if (p_Value[0] == '\'') {
+				identity = IDENTITY_INTLITERAL;
 			}
 			else {
-				if (!isdigit(value[0])) {
-					if (value == "true" || value == "false")
-						ret.identity = IDENTITY_INTLITERAL;
+				if (isdigit(p_Value[0])) {
+					if (p_Value.contains('.'))
+						identity == IDENTITY_FLOATLITERAL;
+					else
+						identity = IDENTITY_INTLITERAL;
 				}
-				else if (value.contains('.')) {
-					ret.identity == IDENTITY_FLOATLITERAL;
-				}
-				else
-					ret.identity = IDENTITY_INTLITERAL;
+
+				else if (p_Value == "true" || p_Value == "false")
+					identity = IDENTITY_BOOLLITERAL;
 			}
-			ret.value = value;
-			return ret;
 		}
 		//static bool VariableIdentityFitsType(EVariableIdentity p_Identity, EVariableType p_Type);
 	};
@@ -196,7 +180,7 @@ namespace lex {
 		struct CUserDefinition {
 			EDefinitionType type;
 			string name;
-			CIdentity identity;
+			CValueIdentity identity;
 		};
 		
 
@@ -223,7 +207,8 @@ namespace lex {
 			u8 isSigned : 2 = 0; //0 - cannot be unsigned or signed, 1 - Yes, 2 - No, 3 - Undefined behavior
 			u8 refType : 2 = 0; //0 - Literal, 1 - Reference, 2 - Pointer, 3 - Array (but arrays are same as a pointer???)
 			u8 shortLong : 2 = 0; //0 - Cannot be short or long, 1 - Short, 2 - Long, 3 - Undefined behavior
-			u8 __unused : 2 = 0;
+			u8 initFromFunction : 1 = 0; //0 - Doesn't, 1 - Does,
+			u8 __unused : 1 = 0;
 		};
 		static_assert(sizeof(CMetadata) == 1, "CMetadata's size is not a byte long!");
 
@@ -260,17 +245,21 @@ namespace lex {
 			string name = "none";
 			EVariableType type = VARIABLE_VOID;
 			CMetadata metadata = CMetadata();
-			any value = 0;
+			CValueIdentity value;
+			//any value = 0;
 			//EVariableIdentity identity = IDENTITY_INTLITERAL;
 			CScope scope = CScope();
 			runtime::ERegIndex regIndex = runtime::REGISTER_PROGINDEX;
-			CHypoVariable(string_view p_Name, EVariableType p_Type, CMetadata p_Metadata = CMetadata(), any p_Value = nullptr) {
+			CHypoVariable() {
+
+			}
+			CHypoVariable(string_view p_Name, EVariableType p_Type, CMetadata p_Metadata = CMetadata(), CValueIdentity p_Value = CValueIdentity()) {
 				name = p_Name;
 				type = p_Type;
 				metadata = p_Metadata;
 				value = p_Value;
 			}
-			CHypoVariable(string_view p_Name, string& p_Value) {
+			CHypoVariable(string_view p_Name, string& p_Value, EVariableType& p_ExpectedType, CMetadata& p_GotMD) {
 				name = p_Name;
 
 				if (isdigit(p_Value[0])) {
@@ -278,23 +267,46 @@ namespace lex {
 					if (p_Value.contains('.')) {
 						if (p_Value.contains('f')) {
 							type = VARIABLE_FLOAT;
-							value = std::stof(p_Value);
+							value.identity = IDENTITY_DECIMALLITERAL;
+							value.value = std::stof(p_Value);
 						}
 						else {
 							type = VARIABLE_DOUBLE;
-							value = std::stod(p_Value);
+							value.identity = IDENTITY_DECIMALLITERAL;
+							value.value = std::stod(p_Value);
 						}
 					}
 					else {
 						type = VARIABLE_INT;
-						value = std::stoi(p_Value);
+						value.identity = IDENTITY_INTLITERAL;
+						value.value = std::stoi(p_Value);
 					}
 				}
 				else if (p_Value[0] == '\"') {
 					type = VARIABLE_CHAR;
 					metadata.refType = 2;
 					value = p_Value.substr(1, p_Value.length() - 2); //go from "string" -> string
+					return;
 				}
+
+				//TODO - Make a better system to support recursion example: (1 + (2 / 3) + ((1) + 2))
+				//Check if we are calling a function
+				size_t leftParent = p_Value.find('(');
+				if (leftParent != std::string::npos) {
+					size_t rightParent = p_Value.find_last_of(')');
+					if (std::isalpha(p_Value[leftParent - 1])) {
+						//Function call!
+						type = p_ExpectedType;
+						metadata = p_GotMD;
+						value.identity = IDENTITY_FUNCTIONCALL;
+						value.value = p_Value.substr(0, leftParent);
+						return;
+					}
+					
+				}
+
+				
+				
 			}
 		};
 
@@ -514,7 +526,7 @@ namespace lex {
 							//^^^
 							//If we got keys parsed, false is BAD!
 							EVariableType outType = VARIABLE_VOID;
-
+							CMetadata outMD = CMetadata();
 							bool isSigned = true;
 							u8 varTypeIndex = 0;
 							if (keywords[0] == "unsigned" || keywords[0] == "signed") {
@@ -522,7 +534,16 @@ namespace lex {
 								varTypeIndex = 1;
 
 							}
+							
 							string type = keywords[varTypeIndex];
+							if (type[type.length() - 1] == '&') {
+								outMD.refType = 1;
+								type = type.substr(0, type.length() - 1);
+							}
+							else if (type[type.length() - 1] == '*') {
+								outMD.refType = 2;
+								type = type.substr(0, type.length() - 1);
+							}
 							string& name = keywords[varTypeIndex + 1];
 							//CHypoVariable varToAdd(name, VARIABLE_VOID);
 							bool isVar = NameMatchesBasicType(type, &outType);
@@ -565,18 +586,17 @@ namespace lex {
 								}
 								string& value = keywords[varTypeIndex + 3];
 								if (!isFunc) {
-									std::println("Got a variable definition! ({} {} = {};)", keywords[varTypeIndex], keywords[varTypeIndex + 1], value);
+									std::println("Got a variable definition! ({} {} = {};)", type, name, value);
 								}
 								//I just fucked this up! I didn't look at the result keyword! I assumed it would be a variable from the code 2 lines ago. SMH.
-								CHypoVariable toAdd(name, value);
-
+								CHypoVariable toAdd(name, value, outType, outMD);
 								
 								m_ParsedData.push_back(CKeyword{ .m_Type = KW_DEFINE, .m_SubType = (isFunc ? SUB_DEFINE_FUNCTION : SUB_DEFINE_VARIABLE), .m_Values = {toAdd} });
 								return;
 								//break;
 							}
 							else
-								throw CCompError("Failed to find a valid keyword or definition from ({}!), maybe it is undefined?", keywords[0]);
+								throw CCompError("Failed to find a valid keyword or definition from ({})!, maybe it is undefined?", keywords[0]);
 
 						}
 						else {
@@ -741,8 +761,8 @@ namespace lex {
 						else if (value.type() == typeid(EVariableType)) {
 							out << any_cast<EVariableType>(value);
 						}
-						else if (value.type() == typeid(EVariableIdentity)) {
-							out << any_cast<EVariableIdentity>(value);
+						else if (value.type() == typeid(EValueIdentity)) {
+							out << any_cast<EValueIdentity>(value);
 						}
 						else if (value.type() == typeid(u8)) {
 							out << any_cast<u8>(value);

@@ -209,10 +209,10 @@ namespace lex {
 			class CW_Define : public CKey_Word {
 			public:
 				CW_Define() {
-					m_Word = "#define";
+					m_Word = "define";
 				}
 				keywords_t Parse(vector<string>& p_Keywords, size_t p_MyIndex) override {
-					//We expect this(#define type name = value;)
+					//We expect this(define type name = value;)
 
 					if (p_Keywords.size() < 4) {
 						throw CCompError("Expected 4 operands");

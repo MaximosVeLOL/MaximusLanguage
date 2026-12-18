@@ -46,13 +46,15 @@ CREATE_INSTRUCTION { \
 				COperand & targetRegister = p_Operands[0];
 				COperand& inputValue = p_Operands[1];
 				assert(targetRegister.identity == IDENTITY_REGISTER, "INST_PUSH: 1st operand is not a register!");
+				u64& output = p_Runtime.GetRegister(asRegIndex(targetRegister.value));
+
 				switch (inputValue.identity) {
 				case IDENTITY_NONE:
 
 					break;
 
 				case IDENTITY_RAW:
-					p_Runtime.GetRegister(asRegIndex(targetRegister.value)) = inputValue.value;
+					output = inputValue.value;
 				break;
 
 				case IDENTITY_ADDR:
@@ -60,7 +62,7 @@ CREATE_INSTRUCTION { \
 					break;
 
 				case IDENTITY_REGISTER:
-					p_Runtime.GetRegister(asRegIndex(targetRegister.value)) = p_Runtime.GetRegister(asRegIndex(inputValue.value));
+					output = p_Runtime.GetRegister(asRegIndex(inputValue.value));
 
 					break;
 				}
@@ -73,8 +75,9 @@ CREATE_INSTRUCTION { \
 			//JMP
 			CREATE_INSTRUCTION {
 				COperand & offset = p_Operands[0];
+				u64& progIndex = p_Runtime.GetRegister(REGISTER_PROGINDEX);
 				//assert(offset.identity == IDENTITY_ADDR, "INST_JMP: Offset is not an address!");
-				p_Runtime.GetRegister(REGISTER_PROGINDEX) = (offset.identity == IDENTITY_ADDR ? offset.value : p_Runtime.GetRegister(asRegIndex(offset.value)) );
+				progIndex = (offset.identity == IDENTITY_ADDR ? offset.value : p_Runtime.GetRegister(asRegIndex(offset.value)) );
 			},
 			//ADD
 			CREATE_MATH_INSTRUCTION(+),

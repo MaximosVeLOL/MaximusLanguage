@@ -1,0 +1,10 @@
+module export test;
+
+
+bool _max() {
+	return true;
+}
+
+export bool max() {
+	return _max();
+}

@@ -2,13 +2,14 @@
 
 #include <types.hpp>
 #include <print> //For printing utilities
+#include <vector>
 
 namespace runtime {
 	enum EInstruction : u8 {
 		INST_NOP = 0,
 		INST_PUSH, //(register index, value or register index)
 		INST_POP, //(register index)
-		INST_JAL, //(address)
+		INST_JMP, //(address)
 		//INST_JR, //(register index)
 		INST_ADD, //(register output, value or register index, value or register index)
 		INST_SUB, //ditto
@@ -23,7 +24,7 @@ namespace runtime {
 		"NOP",
 		"PUSH",
 		"POP",
-		"JAL",
+		"JMP",
 		"ADD",
 		"SUB",
 		"MUL",
@@ -37,12 +38,13 @@ namespace runtime {
 		IDENTITY_RAW,
 		IDENTITY_ADDR,
 		IDENTITY_REGISTER,
+		IDENTITY_DATAINDEX,
 	};
 	inline const char* EIdentity_TOSTRING[IDENTITY_REGISTER + 4] = {
 		"#",
 		"@",
 		"$",
-
+		"&"
 	};
 
 	struct COperand {
@@ -67,8 +69,8 @@ namespace runtime {
 	namespace file {
 
 		struct CData {
-			u8* data = nullptr;
-			u64 length = 0;
+			const u8* data = nullptr;
+			u64 size = 0;
 		};
 		inline const char* ERegIndex_TOSTRING[] = {
 			"A0",
@@ -104,12 +106,13 @@ namespace runtime {
 			CBytecode* code = nullptr;
 			u64 codeLength = 0;
 			u64 entryPoint = 0;
+			std::vector<CData> data;
 
 			void DebugLogProgram() {
 				std::println("Program code: ");
 				for (u64 i = 0; i < codeLength;i++) {
 					CBytecode& cur = code[i];
-					std::print("\t{} ", EInstruction_TOSTRING[cur.instruction]);
+					std::print("({})\t{} ", i, EInstruction_TOSTRING[cur.instruction]);
 					for (u8 o = 0; o < OPERAND_COUNT;o++) {
 						COperand& operand = cur.operands[o];
 						if (operand.identity == IDENTITY_NONE)
@@ -183,10 +186,31 @@ namespace runtime {
 			return static_cast<u64&>(m_Registers[p_Index]);
 		}
 
+		std::vector<u64> m_Breakpoints = {6};
+
 		void Execute(file::CProgram p_Program);
+
+		void DebugLog() {
+			std::println("RUNTIME DEBUG LOG:");
+			for (u8 i = 0; i < REGISTER_AMOUNT;i++) {
+				std::println("\t({}) : {}", file::ERegIndex_TOSTRING[i], m_Registers[i]);
+			}
+		}
+
+		void CheckForBreakpoints() {
+			for (u64& bp : m_Breakpoints) {
+				if (*m_ProgramIndex == bp) {
+					std::println("Reached breakpoint at {}!", bp);
+					DebugLog();
+					break;
+				}
+			}
+		}
 
 		CRuntime() {
 			m_ProgramIndex = &m_Registers[REGISTER_PROGINDEX];
 		}
+
+
 	};
 }

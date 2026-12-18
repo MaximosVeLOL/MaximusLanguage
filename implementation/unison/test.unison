@@ -1,12 +1,8 @@
-
-int test() {
-	return 1;
+int tung() {
+	return 67;
 }
 
 int main() {
-	int gotRet = 67;
-	gotRet = test();
-	
-	
-	return gotRet;
+	int yes = tung();
+	return yes;
 }
