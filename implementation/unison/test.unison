@@ -1,8 +1,0 @@
-int tung() {
-	return 67;
-}
-
-int main() {
-	int yes = tung();
-	return yes;
-}

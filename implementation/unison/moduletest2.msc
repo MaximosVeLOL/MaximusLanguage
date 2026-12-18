@@ -1,7 +1,0 @@
-module import test;
-
-
-int main() {
-	bool value = max();
-	return value;
-}

@@ -116,7 +116,7 @@ Examples of expression definitions:
 
 
 
-&#x09;```#define expr max(p1, p2) {p1 + p2;}
+&#x09;```#define expr max(p1, p2) {p1 + p2;}```
 
 
 
