@@ -9,18 +9,20 @@ if (POLICY CMP0141)
   set(CMAKE_MSVC_DEBUG_INFORMATION_FORMAT "$<IF:$<AND:$<C_COMPILER_ID:MSVC>,$<CXX_COMPILER_ID:MSVC>>,$<$<CONFIG:Debug,RelWithDebInfo>:EditAndContinue>,$<$<CONFIG:Debug,RelWithDebInfo>:ProgramDatabase>>")
 endif()
 
-project ("MaximusLanguage")
+project (MaximusLanguage)
 
-add_library(MaximusLanguage "source/lexiler.cpp")
+add_library(MaximusLanguage SHARED "source/lexiler.cpp")
 target_include_directories(MaximusLanguage PUBLIC include)
 
-if (CMAKE_VERSION VERSION_GREATER 3.12)
-  set_property(TARGET MaximusLanguage PROPERTY CXX_STANDARD 26)
-endif()
+
+ set_property(TARGET MaximusLanguage PROPERTY CXX_STANDARD 23)
 
 # Add source to this project's executable.
 add_executable(ML_Compiler "source/compiler.cpp")
 target_link_libraries(ML_Compiler PRIVATE MaximusLanguage)
+
+ set_property(TARGET ML_Compiler PROPERTY CXX_STANDARD 23)
+
 
 
 
